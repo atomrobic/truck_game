@@ -59,7 +59,9 @@
         this.cam.update(dt, this.truck, y => this.world.roadCenter(y));
         if (!skipRender) {
           HR.game.renderer.render(this, dt);
-          HR.game.overlay.draw(dt, this);
+          // redraw the cabin canvas only in cabin/cinema view (plus once to clear it)
+          if (this.cam.mode >= 2 || this.overlayMode >= 2) HR.game.overlay.draw(dt, this);
+          this.overlayMode = this.cam.mode;
         }
         HR.audio.update(dt, {
           rpm: this.truck.rpm, throttle: HR.input.state.accel, speed: this.truck.speed,
@@ -67,10 +69,14 @@
           policeDist: this.police.policeDist, indicator: this.truck.indicator,
           skidding: this.truck.skidding
         });
-        HR.hud.update(dt, {
+        this.hudDt = (this.hudDt || 0) + dt;
+        if (this.hudDt >= 0.05) {
+        HR.hud.update(this.hudDt, {
           truck: this.truck, level: this.level, police: this.police,
           traffic: this.traffic, world: this.world, elapsed: this.elapsed, cam: this.cam
         });
+        this.hudDt = 0;
+        }
       }
     }
 
@@ -332,6 +338,7 @@
     togglePause() {
       if (!this.state || !this.state.running) return;
       this.state.paused = !this.state.paused;
+      HR.input.releaseAll();
       HR.audio.setPaused(this.state.paused);
       HR.screens.showPause(this.state.paused);
     }

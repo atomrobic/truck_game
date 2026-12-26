@@ -21,26 +21,38 @@
     if (wheelEl) wheelEl.style.transform = 'rotate(' + angle.toFixed(1) + 'deg)';
   }
 
+  const releasers = [];
   function bindHold(el, onDown, onUp) {
     if (!el) return;
-    const down = e => {
+    let pid = null;
+    const release = () => { pid = null; el.classList.remove('pressed'); delete el.dataset.active; onUp(); };
+    el.addEventListener('pointerdown', e => {
       e.preventDefault(); HR.audio.unlock();
+      pid = e.pointerId;
+      try { el.setPointerCapture(pid); } catch (_) {}
       el.classList.add('pressed'); el.dataset.active = '1';
       onDown();
-    };
-    const up = e => {
-      e.preventDefault();
-      el.classList.remove('pressed'); delete el.dataset.active;
-      onUp();
-    };
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', up);
+    });
+    const up = e => { if (e.pointerId === pid) release(); };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up);
+    releasers.push(release);
+  }
+
+  // Let go of everything (pause, app switch, new level) so nothing stays stuck
+  function releaseAll() {
+    for (const r of releasers) r();
+    for (const k in keys) keys[k] = false;
+    dragPointer = null; orbitPointer = null;
+    state.accel = 0; state.brake = 0; state.handbrake = false; state.horn = false;
   }
 
   function init() {
     wheelEl = $('steering-wheel');
+    // Stop the phone from scrolling, zooming or long-press selecting while playing
+    const css = document.createElement('style');
+    css.textContent = '#app,#app *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}#screen-garage,#screen-garage *,#screen-levels,#screen-levels *,#screen-brief,#screen-news,#screen-result{touch-action:pan-y}';
+    document.head.appendChild(css);
+    document.addEventListener('contextmenu', e => e.preventDefault());
     if (wheelEl) {
       wheelEl.addEventListener('pointerdown', e => {
         e.preventDefault(); HR.audio.unlock();
@@ -53,12 +65,13 @@
         e.preventDefault();
         const dx = e.clientX - lastDragX;
         lastDragX = e.clientX;
-        state.steer = HR.util.clamp(state.steer + dx / 48, -1, 1);
+        state.steer = HR.util.clamp(state.steer + dx / 90, -1, 1);
         setWheelVisual(state.steer * 140);
       });
       const release = e => { if (e.pointerId === dragPointer) dragPointer = null; };
       wheelEl.addEventListener('pointerup', release);
       wheelEl.addEventListener('pointercancel', release);
+      wheelEl.addEventListener('lostpointercapture', release);
     }
 
     state.touchSteer = 0;
@@ -87,7 +100,7 @@
     const rootEl = $('game-root');
     if (rootEl) {
       rootEl.addEventListener('pointerdown', e => {
-        if (orbitPointer !== null) return;
+        if (orbitPointer !== null || e.pointerType === 'touch') return;
         orbitPointer = e.pointerId;
         orbitLastX = e.clientX;
         orbitLastY = e.clientY;
@@ -125,7 +138,9 @@
       if (k === 'escape' && !e.repeat) cb.pause && cb.pause();
     });
     window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+    document.addEventListener('visibilitychange', releaseAll);
     window.addEventListener('blur', () => {
+      releaseAll();
       for (const k in keys) keys[k] = false;
       touchAccel = 0; touchBrake = 0; touchHandbrake = false;
       state.accel = 0; state.brake = 0; state.handbrake = false; state.horn = false;
@@ -160,6 +175,7 @@
   }
 
   function reset() {
+    releaseAll();
     touchAccel = 0; touchBrake = 0; touchHandbrake = false;
     orbitPointer = null;
     state.steer = 0; state.accel = 0; state.brake = 0; state.handbrake = false;
@@ -171,5 +187,5 @@
     }
   }
 
-  HR.input = { state, init, update, reset, cb, setWheelVisual };
+  HR.input = { releaseAll, state, init, update, reset, cb, setWheelVisual };
 })(window.HR);
