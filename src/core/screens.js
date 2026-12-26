@@ -25,8 +25,29 @@
       HR.game.enterFullscreen();
       showBrief(HR.game.save.unlocked - 1);
     });
+    $('btn-mountain-map').addEventListener('click', () => {
+      HR.audio.unlock();
+      HR.game.enterFullscreen();
+      hideAll();
+      HR.game.startLevel(10);
+    });
     $('btn-garage-title').addEventListener('click', () => { garageReturn = 'screen-title'; showGarage(); });
     $('btn-levels-title').addEventListener('click', () => showLevels());
+    const cycleVeh = dir => {
+      const list = HR.VEHICLE_LIST || [];
+      if (!list.length) return;
+      const cur = HR.game.save.vehicle || 'cab';
+      let idx = list.findIndex(v => v.id === cur);
+      if (idx < 0) idx = 0;
+      idx = (idx + dir + list.length) % list.length;
+      HR.game.save.vehicle = list[idx].id;
+      U.writeSave(HR.game.save);
+      HR.audio.click(820, 0.04, 0.06);
+      syncVehUI();
+    };
+    $('btn-veh-prev').addEventListener('click', () => cycleVeh(-1));
+    $('btn-veh-next').addEventListener('click', () => cycleVeh(1));
+    syncVehUI();
     $('btn-fullscreen-title').addEventListener('click', () => HR.game.toggleFullscreen());
     $('btn-fullscreen').addEventListener('click', () => HR.game.toggleFullscreen());
     $('btn-fullscreen').addEventListener('pointerdown', e => e.stopPropagation());
@@ -52,7 +73,7 @@
       U.writeSave(HR.game.save);
       $('btn-mute').textContent = 'SOUND: ' + (HR.game.save.muted ? 'OFF' : 'ON');
     });
-    $('btn-quit').addEventListener('click', () => { HR.game.state.running = false; HR.game.state.paused = false; show('screen-title'); refreshTitle(); });
+    $('btn-quit').addEventListener('click', () => { HR.game.state.running = false; HR.game.state.paused = false; HR.audio.setPaused(true); show('screen-title'); refreshTitle(); });
     $('btn-next-level').addEventListener('click', () => {
       const next = Math.min(HR.LEVELS.length - 1, (resultData ? resultData.level.id : 0) + 1);
       const news = HR.LEVELS[next].news;
@@ -70,6 +91,16 @@
     });
     $('btn-levels-back').addEventListener('click', () => { show('screen-title'); refreshTitle(); });
     $('btn-pause').addEventListener('pointerdown', e => e.stopPropagation());
+  }
+
+  function syncVehUI() {
+    const list = HR.VEHICLE_LIST || [];
+    const cur = (HR.game && HR.game.save && HR.game.save.vehicle) || 'cab';
+    const item = list.find(v => v.id === cur) || list[0];
+    if (item && $('veh-name')) {
+      $('veh-name').textContent = item.name;
+      $('veh-tag').textContent = item.tag;
+    }
   }
 
   let pendingLevel = 0;

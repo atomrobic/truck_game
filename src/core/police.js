@@ -19,6 +19,7 @@
       this.wanted = wanted || 1;
       this.baseWanted = this.wanted;
       this.delay = delay == null ? 6 : delay;
+      this.started = false;
       this.elapsed = 0;
       this.escalation = 0;
       this.jeeps = [];
@@ -47,15 +48,7 @@
     }
 
     ensureUnits() {
-      const count = this.wanted >= 4 ? 3 : (this.wanted >= 2 ? 2 : 1);
-      while (this.jeeps.length < count) {
-        const idx = this.jeeps.length;
-        this.jeeps.push({
-          x: 0, y: -500 - idx * 180, heading: 0, speed: 160,
-          role: idx === 0 ? 'tail' : (idx === 1 ? 'flank' : 'block'),
-          lane: idx, cooldown: 0, active: false, flash: idx * 0.5
-        });
-      }
+      this.jeeps = [];
     }
 
     spawnBarricade(world, truck, level, withRoadblock) {
@@ -83,10 +76,13 @@
     }
 
     update(dt, world, truck, level, traffic, hiding, tunnels) {
-      this.elapsed += dt;
-      this.sirenFlash += dt * 8;
-      this.ensureUnits();
-      if (this.elapsed < this.delay) return;
+      this.jeeps = [];
+      this.barricades = [];
+      this.spikes = [];
+      this.heli = null;
+      this.busted = 0;
+      this.policeDist = 9999;
+      return;
 
       const inTunnel = tunnels && tunnels.inTunnel;
       // Cleanup old static hazards

@@ -23,6 +23,19 @@
     CAMERA_MODES: ['TOP', 'CHASE', 'CABIN', 'CINEMA']
   };
 
+  HR.VEHICLE_LIST = [
+    { id: 'cab', name: 'Scania Truck', tag: 'Heavy Tractor' },
+    { id: 'veh_sport', name: 'Sport Coupe', tag: 'Fast & Agile' },
+    { id: 'veh_suv', name: 'City SUV', tag: 'Balanced 4x4' },
+    { id: 'veh_offroad', name: 'Offroad 4x4', tag: 'Trail Rig' },
+    { id: 'veh_sedan', name: 'Highway Sedan', tag: 'Cruiser' },
+    { id: 'veh_pickup', name: 'Pickup Truck', tag: 'Utility' },
+    { id: 'veh_hatchback', name: 'Hatchback', tag: 'Compact' },
+    { id: 'veh_coupe', name: 'Coupe GT', tag: 'Street' },
+    { id: 'veh_minivan', name: 'Minivan', tag: 'Family Van' },
+    { id: 'veh_wagon', name: 'Station Wagon', tag: 'Touring' }
+  ];
+
   // Original art palettes per environment
   HR.PALETTES = {
     town:   { skyTop: '#223b57', skyBot: '#d68b5f', hillFar: '#4a5b6a', hillNear: '#33464d',
@@ -54,7 +67,10 @@
               lane: '#f0dfae', fog: '#bd9b80', night: 0.12, rain: 0 },
     port:   { skyTop: '#0c1730', skyBot: '#5b4560', hillFar: '#24304a', hillNear: '#18233a',
               ground: '#2a3640', groundAlt: '#23303a', road: '#282e37', roadEdge: '#938c7e',
-              lane: '#e8d39c', fog: '#3c3855', night: 0.62, rain: 0.25 }
+              lane: '#e8d39c', fog: '#3c3855', night: 0.62, rain: 0.25 },
+    mountain_3d: { skyTop: '#1d4468', skyBot: '#b6d3e6', hillFar: '#4c6573', hillNear: '#334d47',
+              ground: '#3a4a34', groundAlt: '#31402c', road: '#363b42', roadEdge: '#8a8274',
+              lane: '#e6d8a8', fog: '#a6c2d1', night: 0, rain: 0 }
   };
 
   HR.LEVELS = [
@@ -167,6 +183,17 @@
         headline: 'FINAL STAND-OFF AT PORT GATE 4',
         story: 'The lorry has entered the port access road with every unit in pursuit. Customs officials have confirmed they will inspect the sealed manifest on arrival. Arjun Nair radioed: "I am not running from the law — I am running to the truth."',
         ticker: 'PORT GATE 4 // ALL UNITS CONVERGING // CUSTOMS INSPECTION ON ARRIVAL // END OF PURSUIT //'
+      }
+    },
+    {
+      id: 10, name: 'Mountain Road 3D', place: '3D SCANNED MOUNTAIN PASS',
+      env: 'mountain_3d', isMap3D: true, lanes: 2, distance: 5000, traffic: 0, parTime: 300,
+      cargo: 'Free Roam', load: 0.4, startWanted: 1,
+      brief: 'Free-roam 3D scanned Mountain Road. Drive any car or truck freely across the terrain.',
+      news: {
+        headline: 'MOUNTAIN PASS OPEN FOR FREE ROAM',
+        story: 'The scenic mountain pass is clear for heavy trucks and passenger cars.',
+        ticker: 'MOUNTAIN ROAD 3D // FREE ROAM // DRIVE ANYWHERE //'
       }
     }
   ];

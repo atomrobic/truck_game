@@ -3,7 +3,7 @@
   'use strict';
 
   let ctx = null, master = null, engine = null, siren = null, rain = null, heli = null;
-  let muted = false, unlocked = false, hornGain = null;
+  let muted = false, paused = false, unlocked = false, hornGain = null;
   let sirenPhase = 0, indPhase = 0, skidCooldown = 0;
 
   function noiseBuffer(seconds) {
@@ -64,7 +64,18 @@
   }
   function setMuted(m) {
     muted = m;
-    if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.55, ctx.currentTime, 0.05);
+    if (master && ctx) master.gain.setTargetAtTime((muted || paused) ? 0 : 0.55, ctx.currentTime, 0.05);
+  }
+  function setPaused(p) {
+    paused = !!p;
+    if (!ctx) return;
+    if (paused) {
+      if (master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      if (ctx.state === 'running') ctx.suspend().catch(() => {});
+    } else {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.05);
+    }
   }
   function isMuted() { return muted; }
 
@@ -157,5 +168,5 @@
     });
   }
 
-  HR.audio = { init, unlock, setMuted, isMuted, update, horn, skid, crash, spikeHit, chime, click };
+  HR.audio = { init, unlock, setMuted, setPaused, isMuted, update, horn, skid, crash, spikeHit, chime, click };
 })(window.HR);

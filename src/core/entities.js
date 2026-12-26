@@ -60,7 +60,7 @@
       const engF = (0.45 + 0.55 * this.engine / 100) * (1 + up.engine * 0.09);
       const brkF = (0.32 + 0.68 * this.brakes / 100) * (1 + up.brakes * 0.11);
       const rain = level.rain || 0;
-      const off = Math.abs(this.x - world.roadCenter(this.y)) > (world.roadHalf() - CFG.TRUCK_W * 0.38);
+      const off = level.isMap3D ? false : (Math.abs(this.x - world.roadCenter(this.y)) > (world.roadHalf() - CFG.TRUCK_W * 0.38));
       this.offroad = off;
       const grip = (0.42 + 0.58 * this.tyres / 100) * (1 + up.tyres * 0.07)
         * (1 - rain * 0.26) * (off ? 0.62 : 1) * (this.spikeTimer > 0 ? 0.68 : 1);
@@ -76,7 +76,15 @@
       const slope = world.roadSlope ? world.roadSlope(this.y) : 0;
       const slopeForce = -Math.sin(Math.atan(slope)) * 18;
 
-      this.speed = clamp(this.speed + (accel * throttle - decel - drag - offDrag - spikeDrag + slopeForce) * dt, 0, maxSpeed);
+      if (level.isMap3D) {
+        if (input.brake > 0 && this.speed <= 2) {
+          this.speed = clamp(this.speed - input.brake * 28 * dt, -75, maxSpeed);
+        } else {
+          this.speed = clamp(this.speed + (accel * throttle - decel - drag) * dt, -75, maxSpeed);
+        }
+      } else {
+        this.speed = clamp(this.speed + (accel * throttle - decel - drag - offDrag - spikeDrag + slopeForce) * dt, 0, maxSpeed);
+      }
       this.braking = decel > 1;
       this.spikeTimer = Math.max(0, this.spikeTimer - dt);
       this.crashCooldown = Math.max(0, this.crashCooldown - dt);
@@ -90,15 +98,19 @@
       // Steering: heavy, wide, speed-sensitive
       const steerTarget = clamp(input.steer, -1, 1);
       this.steer = damp(this.steer, steerTarget, CFG.STEER_RATE / (1 + load * 0.35), dt);
-      const speedFactor = clamp(this.speed / 65, 0, 1) / (1 + this.speed / 255);
-      const yaw = this.steer * CFG.MAX_YAW * speedFactor * grip
+      const absSpd = Math.abs(this.speed);
+      const speedFactor = clamp(absSpd / 55, 0, 1) / (1 + absSpd / 255);
+      const revSign = this.speed < -1 ? -1 : 1;
+      const yaw = this.steer * CFG.MAX_YAW * speedFactor * grip * revSign
         * (1 - load * 0.18) * (input.handbrake ? 1.35 : 1);
       this.heading = U.wrapAngle(this.heading + yaw * dt);
-      // Gentle power-steering assist follows road curvature without fighting player
-      const tangent = Math.atan2(world.roadCenter(this.y + 80) - world.roadCenter(this.y - 40), 120);
-      this.heading = U.wrapAngle(this.heading + (tangent - this.heading) * 0.55 * dt);
-      // Keep one-way forward alignment (prevent spinning backwards)
-      this.heading = clamp(this.heading, tangent - 0.85, tangent + 0.85);
+      if (!level.isMap3D) {
+        // Gentle power-steering assist follows road curvature without fighting player
+        const tangent = Math.atan2(world.roadCenter(this.y + 80) - world.roadCenter(this.y - 40), 120);
+        this.heading = U.wrapAngle(this.heading + (tangent - this.heading) * 0.55 * dt);
+        // Keep one-way forward alignment (prevent spinning backwards)
+        this.heading = clamp(this.heading, tangent - 0.85, tangent + 0.85);
+      }
 
       // Lateral slip & motion
       const slipForce = (yaw * this.speed * 0.22) + (input.handbrake ? -this.steer * this.speed * 0.16 : 0);

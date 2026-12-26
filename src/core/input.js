@@ -4,11 +4,13 @@
 
   const state = {
     steer: 0, accel: 0, brake: 0, handbrake: false,
-    horn: false, indicator: 0, headlights: false, wipers: false
+    horn: false, indicator: 0, headlights: false, wipers: false,
+    orbitYaw: 0, orbitPitch: 0, orbitZoom: 0
   };
   const keys = {};
   let touchAccel = 0, touchBrake = 0, touchHandbrake = false;
   let wheelEl, wheelAngle = 0, dragPointer = null, lastDragX = 0;
+  let orbitPointer = null, orbitLastX = 0, orbitLastY = 0;
   const pressedPointers = {};
   const cb = { camera: null, pause: null, hornDown: null };
 
@@ -77,9 +79,37 @@
     const wipers = $('btn-wipers');
     wipers && wipers.addEventListener('pointerdown', e => { e.preventDefault(); state.wipers = !state.wipers; wipers.classList.toggle('active', state.wipers); });
     const cam = $('btn-camera');
-    cam && cam.addEventListener('pointerdown', e => { e.preventDefault(); cb.camera && cb.camera(); });
+    cam && cam.addEventListener('pointerdown', e => { e.preventDefault(); state.orbitYaw = 0; state.orbitPitch = 0; state.orbitZoom = 0; cb.camera && cb.camera(); });
     const pause = $('btn-pause');
     pause && pause.addEventListener('pointerdown', e => { e.preventDefault(); cb.pause && cb.pause(); });
+
+    // 360-degree mouse & touch orbit around the truck on the 3D viewport
+    const rootEl = $('game-root');
+    if (rootEl) {
+      rootEl.addEventListener('pointerdown', e => {
+        if (orbitPointer !== null) return;
+        orbitPointer = e.pointerId;
+        orbitLastX = e.clientX;
+        orbitLastY = e.clientY;
+        rootEl.setPointerCapture && rootEl.setPointerCapture(e.pointerId);
+      });
+      rootEl.addEventListener('pointermove', e => {
+        if (e.pointerId !== orbitPointer) return;
+        const dx = e.clientX - orbitLastX;
+        const dy = e.clientY - orbitLastY;
+        orbitLastX = e.clientX;
+        orbitLastY = e.clientY;
+        state.orbitYaw -= dx * 0.008;
+        state.orbitPitch = HR.util.clamp(state.orbitPitch + dy * 0.006, -0.18, 0.85);
+      });
+      const endOrbit = e => { if (e.pointerId === orbitPointer) orbitPointer = null; };
+      rootEl.addEventListener('pointerup', endOrbit);
+      rootEl.addEventListener('pointercancel', endOrbit);
+      rootEl.addEventListener('dblclick', () => { state.orbitYaw = 0; state.orbitPitch = 0; state.orbitZoom = 0; });
+      rootEl.addEventListener('wheel', e => {
+        state.orbitZoom = HR.util.clamp(state.orbitZoom + e.deltaY * 0.006, -3.5, 8);
+      }, { passive: true });
+    }
 
     window.addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
@@ -131,8 +161,10 @@
 
   function reset() {
     touchAccel = 0; touchBrake = 0; touchHandbrake = false;
+    orbitPointer = null;
     state.steer = 0; state.accel = 0; state.brake = 0; state.handbrake = false;
     state.indicator = 0; state.horn = false;
+    state.orbitYaw = 0; state.orbitPitch = 0; state.orbitZoom = 0;
     setWheelVisual(0);
     for (const id of ['btn-ind-left', 'btn-ind-right', 'pedal-handbrake']) {
       const el = $(id); el && el.classList.remove('active');

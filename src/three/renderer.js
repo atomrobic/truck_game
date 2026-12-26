@@ -12,7 +12,7 @@ const THREE = HR.THREE;
       const THREE = HR.THREE;
       const vw = window.innerWidth || W, vh = window.innerHeight || H;
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.renderer.setSize(vw, vh, false);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -31,7 +31,7 @@ const THREE = HR.THREE;
       this.scene.add(this.hemi);
       this.sun = new THREE.DirectionalLight(0xffdfb0, 1.7);
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(2048, 2048);
+      this.sun.shadow.mapSize.set(1024, 1024);
       this.sun.shadow.camera.near = 1;
       this.sun.shadow.camera.far = 180;
       const b = 48;
@@ -162,6 +162,14 @@ const THREE = HR.THREE;
       // Camera smoothing state
       this.camPos = new THREE.Vector3(0, 8, 14);
       this.camLook = new THREE.Vector3(0, 2, -3);
+      this.raycaster = new THREE.Raycaster();
+      this.rayDown = new THREE.Vector3(0, -1, 0);
+      this.rayOrigin = new THREE.Vector3();
+      this.map3d = null;
+      this.lastTy = 0;
+      this.lastRayX = 1e9;
+      this.lastRayZ = 1e9;
+      this.lastPitch = 0;
       this.lightning = 0;
       this.assetsReady = false;
 
@@ -285,14 +293,79 @@ const THREE = HR.THREE;
       this.sun.position.set(-28, lerp(46, 22, night), -36);
     }
 
+    sampleMapHeight(x, z, fallback) {
+      if (!this.map3d || !this.map3d.userData.rayMeshes) return fallback;
+      this.rayOrigin.set(x, 400, z);
+      this.raycaster.set(this.rayOrigin, this.rayDown);
+      const hits = this.raycaster.intersectObjects(this.map3d.userData.rayMeshes, false);
+      return hits.length ? hits[0].point.y : fallback;
+    }
+
+    findFlatMapSpawn() {
+      if (!this.map3d || !this.map3d.userData.rayMeshes) return { x: 0, z: 0, y: 0 };
+      const step = 20, N = 9, off = 4; // -80 to +80 in 20m steps (81 raycasts)
+      const h = [];
+      for (let ix = 0; ix < N; ix++) {
+        h[ix] = [];
+        for (let iz = 0; iz < N; iz++) {
+          h[ix][iz] = this.sampleMapHeight((ix - off) * step, (iz - off) * step, null);
+        }
+      }
+      let best = { x: 0, z: 0, y: h[off][off] || 0, score: 99999 };
+      for (let ix = 1; ix < N - 1; ix++) {
+        for (let iz = 1; iz < N - 1; iz++) {
+          const c = h[ix][iz];
+          if (c === null || h[ix - 1][iz] === null || h[ix + 1][iz] === null || h[ix][iz - 1] === null || h[ix][iz + 1] === null) continue;
+          const slope = Math.abs(h[ix + 1][iz] - h[ix - 1][iz]) + Math.abs(h[ix][iz + 1] - h[ix][iz - 1]);
+          const gx = (ix - off) * step, gz = (iz - off) * step;
+          const score = slope + Math.abs(gx) * 0.05 + Math.abs(gz) * 0.05;
+          if (score < best.score) best = { x: gx, z: gz, y: c, score };
+        }
+      }
+      return best;
+    }
+
     render(state, dt) {
       const { truck, traffic, police, world, level, cam } = state;
       this.setPalette(level, dt);
       this.hideAllPools();
 
+      const isMap3D = !!level.isMap3D;
+      if (isMap3D && !this.map3d && this.builders.map_mountain_road) {
+        this.map3d = this.builders.map_mountain_road();
+        this.scene.add(this.map3d);
+        this.map3dSpawn = this.findFlatMapSpawn();
+      }
+      if (isMap3D && this.map3dSpawn && state.elapsed < 0.15 && Math.abs(truck.x) < 1 && Math.abs(truck.y) < 1) {
+        truck.x = this.map3dSpawn.x / S3;
+        truck.y = -this.map3dSpawn.z / S3;
+        this.lastTy = this.map3dSpawn.y;
+      }
+      if (this.map3d) this.map3d.visible = isMap3D;
+      this.ground.visible = !isMap3D;
+      this.roadMesh.visible = !isMap3D;
+      this.shoulderMesh.visible = !isMap3D;
+      this.kerbL.visible = !isMap3D;
+      this.kerbR.visible = !isMap3D;
+      this.dashMesh.visible = !isMap3D;
+      this.postMesh.visible = !isMap3D;
+
       // Place ground, horizon hills, sun disc & sun relative to truck
       const tx = truck.x * S3, tz = -truck.y * S3;
-      const ty = (world.roadElevation ? world.roadElevation(truck.y) : 0) * S3;
+      let ty;
+      if (isMap3D) {
+        if (Math.hypot(tx - this.lastRayX, tz - this.lastRayZ) > 0.25) {
+          this.lastTy = this.sampleMapHeight(tx, tz, this.lastTy);
+          const fwdH = this.sampleMapHeight(tx + Math.sin(truck.heading) * 1.8, tz - Math.cos(truck.heading) * 1.8, this.lastTy);
+          this.lastPitch = clamp(Math.atan2(fwdH - this.lastTy, 1.8), -0.32, 0.32);
+          this.lastRayX = tx;
+          this.lastRayZ = tz;
+        }
+        ty = this.lastTy;
+      } else {
+        ty = (world.roadElevation ? world.roadElevation(truck.y) : 0) * S3;
+        this.lastTy = ty;
+      }
       this.ground.position.set(tx, ty - 0.14, tz - 20);
       this.hillRing.position.set(tx, ty + 6, tz);
       const nightVal = HR.PALETTES[level.env].night || 0;
@@ -302,62 +375,66 @@ const THREE = HR.THREE;
       this.sun.target.position.set(tx, ty, tz - 12);
       this.sun.target.updateMatrixWorld();
 
-      // Road ribbons
-      const yStart = Math.floor((truck.y - 1200) / this.ROAD_STEP) * this.ROAD_STEP;
-      const step = this.ROAD_STEP;
-      const half = world.roadHalf();
-      this.updateRibbon(this.shoulderMesh, world, yStart, step, -half - 3.4, half + 3.4, -0.02);
-      this.updateRibbon(this.roadMesh, world, yStart, step, -half, half, 0.01);
-      this.updateRibbon(this.kerbL, world, yStart, step, -half - 0.32, -half + 0.08, 0.055);
-      this.updateRibbon(this.kerbR, world, yStart, step, half - 0.08, half + 0.32, 0.055);
-      const guard = level.env === 'ghat' || level.env === 'bridge';
-      this.railL.visible = this.railR.visible = guard;
-      if (guard) {
-        this.updateRibbon(this.railL, world, yStart, step, -half - 0.9, -half - 0.65, 0.55);
-        this.updateRibbon(this.railR, world, yStart, step, half + 0.65, half + 0.9, 0.55);
-      }
-      // Lane dashes
-      let di = 0;
-      for (let y = yStart; y < yStart + this.ROAD_N * step && di < 90; y += step) {
-        const c = world.roadCenter(y);
-        const ey = (world.roadElevation ? world.roadElevation(y) : 0) * S3;
-        const sl = world.roadSlope ? Math.atan(world.roadSlope(y)) : 0;
-        for (let l = 1; l < level.lanes; l++) {
-          const lx = -half + l * HR.CFG.LANE + HR.CFG.SHOULDER;
-          this.dummy.position.set((c + lx) * S3, ey + 0.035, -y * S3);
-          this.dummy.rotation.set(sl, 0, 0);
-          this.dummy.scale.set(1, 1, 1);
-          this.dummy.updateMatrix();
-          this.dashMesh.setMatrixAt(di++, this.dummy.matrix);
+      if (!isMap3D) {
+        // Road ribbons
+        const yStart = Math.floor((truck.y - 1200) / this.ROAD_STEP) * this.ROAD_STEP;
+        const step = this.ROAD_STEP;
+        const half = world.roadHalf();
+        this.updateRibbon(this.shoulderMesh, world, yStart, step, -half - 3.4, half + 3.4, -0.02);
+        this.updateRibbon(this.roadMesh, world, yStart, step, -half, half, 0.01);
+        this.updateRibbon(this.kerbL, world, yStart, step, -half - 0.32, -half + 0.08, 0.055);
+        this.updateRibbon(this.kerbR, world, yStart, step, half - 0.08, half + 0.32, 0.055);
+        const guard = level.env === 'ghat' || level.env === 'bridge';
+        this.railL.visible = this.railR.visible = guard;
+        if (guard) {
+          this.updateRibbon(this.railL, world, yStart, step, -half - 0.9, -half - 0.65, 0.55);
+          this.updateRibbon(this.railR, world, yStart, step, half + 0.65, half + 0.9, 0.55);
         }
-      }
-      this.dashMesh.count = di;
-      this.dashMesh.instanceMatrix.needsUpdate = true;
-
-      // Roadside reflector bollards
-      let pi = 0;
-      for (let y = yStart; y < yStart + this.ROAD_N * step && pi < 118; y += step * 2) {
-        const c = world.roadCenter(y);
-        const ey = (world.roadElevation ? world.roadElevation(y) : 0) * S3;
-        for (const side of [-1, 1]) {
-          this.dummy.position.set((c + side * (half + 0.55)) * S3, ey + 0.32, -y * S3);
-          this.dummy.rotation.set(0, 0, 0);
-          this.dummy.scale.set(1, 1, 1);
-          this.dummy.updateMatrix();
-          this.postMesh.setMatrixAt(pi++, this.dummy.matrix);
+        // Lane dashes
+        let di = 0;
+        for (let y = yStart; y < yStart + this.ROAD_N * step && di < 90; y += step) {
+          const c = world.roadCenter(y);
+          const ey = (world.roadElevation ? world.roadElevation(y) : 0) * S3;
+          const sl = world.roadSlope ? Math.atan(world.roadSlope(y)) : 0;
+          for (let l = 1; l < level.lanes; l++) {
+            const lx = -half + l * HR.CFG.LANE + HR.CFG.SHOULDER;
+            this.dummy.position.set((c + lx) * S3, ey + 0.035, -y * S3);
+            this.dummy.rotation.set(sl, 0, 0);
+            this.dummy.scale.set(1, 1, 1);
+            this.dummy.updateMatrix();
+            this.dashMesh.setMatrixAt(di++, this.dummy.matrix);
+          }
         }
+        this.dashMesh.count = di;
+        this.dashMesh.instanceMatrix.needsUpdate = true;
+
+        // Roadside reflector bollards
+        let pi = 0;
+        for (let y = yStart; y < yStart + this.ROAD_N * step && pi < 118; y += step * 2) {
+          const c = world.roadCenter(y);
+          const ey = (world.roadElevation ? world.roadElevation(y) : 0) * S3;
+          for (const side of [-1, 1]) {
+            this.dummy.position.set((c + side * (half + 0.55)) * S3, ey + 0.32, -y * S3);
+            this.dummy.rotation.set(0, 0, 0);
+            this.dummy.scale.set(1, 1, 1);
+            this.dummy.updateMatrix();
+            this.postMesh.setMatrixAt(pi++, this.dummy.matrix);
+          }
+        }
+        this.postMesh.count = pi;
+        this.postMesh.instanceMatrix.needsUpdate = true;
+
+        // Roadside scenery
+        this.renderScenery(world, level, truck);
+
+        // Escape features
+        this.renderFeatures(world, truck);
+
+        // Skid marks (as dark flat strips)
+        this.renderSkids(world, truck);
+      } else {
+        this.railL.visible = this.railR.visible = false;
       }
-      this.postMesh.count = pi;
-      this.postMesh.instanceMatrix.needsUpdate = true;
-
-      // Roadside scenery
-      this.renderScenery(world, level, truck);
-
-      // Escape features
-      this.renderFeatures(world, truck);
-
-      // Skid marks (as dark flat strips)
-      this.renderSkids(world, truck);
 
       // Traffic
       for (const v of traffic.items) {
@@ -366,7 +443,17 @@ const THREE = HR.THREE;
         if (key === 'car') {
           const obj = this.get('car', v.x * S3, 0, -v.y * S3, v.dir > 0 ? 0 : Math.PI);
           // per-vehicle paint variation via userData not needed; keep shared material
-        } else {
+        } else if (isMap3D) {
+        // Free-roam 3D map chase camera directly behind vehicle heading
+        const dist = cam.mode === 3 ? 9.2 : 10.6;
+        px = tx - Math.sin(truck.heading) * dist;
+        py = ty + (cam.mode === 3 ? 2.9 : 3.25);
+        pz = tz + Math.cos(truck.heading) * dist;
+        lx = tx + Math.sin(truck.heading) * 20;
+        ly = ty + 1.5;
+        lz = tz - Math.cos(truck.heading) * 20;
+        fov = (cam.mode === 3 ? 44 : 58) + speedRatio * 10;
+      } else {
           this.get(key, v.x * S3, 0, -v.y * S3, v.dir > 0 ? 0 : Math.PI);
         }
       }
@@ -388,13 +475,27 @@ const THREE = HR.THREE;
         this.get('spikes', s.x * S3, elev(s.y), -s.y * S3, 0);
       }
 
-      // Truck cab + articulated trailer (pitched to 3D road slope)
-      const cab = this.get('cab', tx, ty, tz, -truck.heading);
-      cab.rotation.x = pitch(truck.y);
-      const tc = truck.trailerCenter;
-      const tElev = elev(tc.y);
-      const trailer = this.get('trailer', tc.x * S3, tElev, -tc.y * S3, -truck.trailerAngle);
-      trailer.rotation.x = pitch(tc.y);
+      // Player vehicle (Scania truck or selected car)
+      const selVeh = (HR.game && HR.game.save && HR.game.save.vehicle) || 'cab';
+      const vehKey = this.builders[selVeh] ? selVeh : 'cab';
+      const cab = this.get(vehKey, tx, ty, tz, -truck.heading);
+      if (isMap3D) {
+        cab.rotation.x = damp(cab.rotation.x, this.lastPitch, 10, dt);
+      } else {
+        cab.rotation.x = pitch(truck.y);
+      }
+      const speedRatio = clamp(truck.speed / HR.CFG.MAX_SPEED, 0, 1);
+      if (cab.userData.wheels) {
+        const spin = (truck.speed * S3 * dt) / 0.52;
+        for (const w of cab.userData.wheels) w.rotation.x -= spin;
+      }
+      if (cab.userData.body) {
+        const b = cab.userData.body;
+        b.rotation.z = damp(b.rotation.z, -truck.steer * speedRatio * 0.06, 8, dt);
+        const pitchTilt = truck.braking ? -0.025 : (truck.speed > 5 ? 0.012 : 0);
+        b.rotation.x = damp(b.rotation.x, pitchTilt, 6, dt);
+        b.position.y = truck.speed > 2 ? Math.sin(state.elapsed * 26) * (0.008 + speedRatio * 0.016) : 0;
+      }
       // brake / indicator emissive pulse
       const braking = truck.braking;
       cab.userData.braking = braking;
@@ -421,11 +522,9 @@ const THREE = HR.THREE;
       const showBrake = braking || night > 0.35;
       this.haloBrakeL.visible = this.haloBrakeR.visible = showBrake;
       if (showBrake) {
-        const tFwdX = Math.sin(truck.trailerAngle), tFwdZ = -Math.cos(truck.trailerAngle);
-        const tRx = Math.cos(truck.trailerAngle), tRz = Math.sin(truck.trailerAngle);
-        const bx = tc.x * S3 - tFwdX * 3.1, bz = -tc.y * S3 - tFwdZ * 3.1;
-        this.haloBrakeL.position.set(bx - tRx * 0.95, tElev + 1.05, bz - tRz * 0.95);
-        this.haloBrakeR.position.set(bx + tRx * 0.95, tElev + 1.05, bz + tRz * 0.95);
+        const bx = tx - fwdX * 2.35, bz = tz - fwdZ * 2.35;
+        this.haloBrakeL.position.set(bx - rightX * 0.9, ty + 0.9, bz - rightZ * 0.9);
+        this.haloBrakeR.position.set(bx + rightX * 0.9, ty + 0.9, bz + rightZ * 0.9);
         const bScale = braking ? 1.85 : 0.95;
         this.haloBrakeL.scale.setScalar(bScale);
         this.haloBrakeR.scale.setScalar(bScale);
@@ -552,12 +651,17 @@ const THREE = HR.THREE;
     }
 
     updateCamera(state, dt) {
-      const { truck, world, cam } = state;
+      const { truck, world, cam, level } = state;
+      const isMap3D = !!(level && level.isMap3D);
       const tx = truck.x * S3, tz = -truck.y * S3;
-      const ty = (world.roadElevation ? world.roadElevation(truck.y) : 0) * S3;
-      const lookTy = (world.roadElevation ? world.roadElevation(truck.y + 34 / S3) : 0) * S3;
+      const ty = isMap3D ? this.lastTy : (world.roadElevation ? world.roadElevation(truck.y) : 0) * S3;
+      const lookTy = isMap3D ? this.lastTy : (world.roadElevation ? world.roadElevation(truck.y + 34 / S3) : 0) * S3;
       const rc = world.roadCenter(truck.y) * S3;
       const speedRatio = clamp(truck.speed / HR.CFG.MAX_SPEED, 0, 1);
+      const orbitYaw = HR.input ? (HR.input.state.orbitYaw || 0) : 0;
+      const orbitPitch = HR.input ? (HR.input.state.orbitPitch || 0) : 0;
+      const orbitZoom = HR.input ? (HR.input.state.orbitZoom || 0) : 0;
+      const orbiting = Math.abs(orbitYaw) > 0.01 || Math.abs(orbitPitch) > 0.01 || Math.abs(orbitZoom) > 0.01;
       let px, py, pz, lx, ly, lz, fov;
       if (cam.mode === 0) {
         // Top-down (slightly angled 2.5D)
@@ -565,25 +669,49 @@ const THREE = HR.THREE;
         lx = px; ly = ty; lz = tz - 40;
         fov = 52;
       } else if (cam.mode === 2) {
-        // Cabin view (driver seat)
+        // Cabin view (driver seat, supports left/right look)
         px = tx - 0.75 + Math.sin(truck.heading) * 0.9;
         py = ty + 2.65; pz = tz - 1.05;
-        lx = px + Math.sin(truck.heading) * 24;
-        ly = lookTy + 2.2; lz = pz - Math.cos(truck.heading) * 24;
+        const lookAng = truck.heading - orbitYaw;
+        lx = px + Math.sin(lookAng) * 24;
+        ly = lookTy + 2.2 - orbitPitch * 8; lz = pz - Math.cos(lookAng) * 24;
         fov = 66 + speedRatio * 8;
+      } else if (orbiting) {
+        // 360-degree free orbit around the truck (mouse & touch drag)
+        const dist = (cam.mode === 3 ? 9.2 : 10.6) + orbitZoom;
+        const pitchAng = clamp(0.28 + orbitPitch, 0.06, 1.15);
+        const yawAng = truck.heading - orbitYaw;
+        const horiz = Math.cos(pitchAng) * dist;
+        px = tx - Math.sin(yawAng) * horiz;
+        py = ty + 1.3 + Math.sin(pitchAng) * dist;
+        pz = tz + Math.cos(yawAng) * horiz;
+        lx = tx;
+        ly = ty + 1.45;
+        lz = tz;
+        fov = (cam.mode === 3 ? 44 : 58) + speedRatio * 8;
+      } else if (isMap3D) {
+        // Free-roam 3D map chase camera directly behind vehicle heading
+        const dist = cam.mode === 3 ? 9.2 : 10.6;
+        px = tx - Math.sin(truck.heading) * dist;
+        py = ty + (cam.mode === 3 ? 2.9 : 3.25);
+        pz = tz + Math.cos(truck.heading) * dist;
+        lx = tx + Math.sin(truck.heading) * 20;
+        ly = ty + 1.5;
+        lz = tz - Math.cos(truck.heading) * 20;
+        fov = (cam.mode === 3 ? 44 : 58) + speedRatio * 10;
       } else {
-        // Dynamic 3D chase / cinematic (angled slightly higher so Scania cab & road ahead are visible)
+        // Dynamic 3D chase / cinematic behind the Scania truck
         const cine = cam.mode === 3;
-        const blend = cine ? 0.55 : 0.35;
-        px = lerp(tx, rc, blend) - Math.sin(truck.heading) * 1.4 + (cine ? 1.8 : 1.3);
-        py = ty + (cine ? 3.8 : 4.5);
-        pz = tz + (cine ? 12.2 : 14.4);
+        const blend = cine ? 0.5 : 0.35;
+        px = lerp(tx, rc, blend) - Math.sin(truck.heading) * 1.2;
+        py = ty + (cine ? 2.9 : 3.25);
+        pz = tz + (cine ? 9.2 : 10.6);
         lx = lerp(tx, rc, 0.25) + Math.sin(truck.heading) * 3.5;
-        ly = lookTy + (cine ? 2.0 : 1.85);
-        lz = tz - 34;
+        ly = lookTy + (cine ? 1.8 : 1.75);
+        lz = tz - 32;
         fov = (cine ? 44 : 58) + speedRatio * 10;
       }
-      const rate = cam.mode === 2 ? 18 : 7.5;
+      const rate = cam.mode === 2 ? 18 : (orbiting ? 18 : 7.5);
       this.camPos.x = damp(this.camPos.x, px, rate, dt);
       this.camPos.y = damp(this.camPos.y, py, rate, dt);
       this.camPos.z = damp(this.camPos.z, pz, rate, dt);

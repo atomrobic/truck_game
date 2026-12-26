@@ -43,38 +43,20 @@
     }
 
     update(time, deltaMs, skipRender) {
-      const dt = Math.min(deltaMs / 1000, 0.05);
+      const dt = Math.min(deltaMs / 1000, 0.2);
       if (this.running && !this.paused && this.level) {
-        this.elapsed += dt;
-        HR.input.update(dt);
-        const input = HR.input.state;
-        HR.setCameraHeading(this.truck.heading);
-        this.world.update(dt, this.truck);
-
-        if (this.finishCooldown > 0) {
-          this.finishCooldown -= dt;
-          if (this.finishCooldown <= 0) this.running = false;
+        // Fixed 60 Hz physics steps keep real-time speed steady even when 3D FPS dips
+        this.simAcc = (this.simAcc || 0) + dt;
+        let steps = 0;
+        while (this.simAcc >= 1 / 60 && steps < 6) {
+          this.stepSim(1 / 60);
+          this.simAcc -= 1 / 60;
+          steps++;
         }
-
-        if (this.finishCooldown <= 0) {
-          this.truck.update(dt, input, this.world, this.level);
-          this.traffic.update(dt, this.world, this.truck, input, this.level);
-          const feat = this.checkEscape(dt);
-          this.updateWanted();
-          this.police.update(dt, this.world, this.truck, this.level, this.traffic, feat.hiding, feat);
-          const hazardMsg = this.police.checkHazards(this.truck, this.world);
-          if (hazardMsg) {
-            this.cam.addShake(16);
-            this.cam.triggerCinematic(1.0);
-            HR.hud.toast(hazardMsg, 2.0);
-          }
-          this.checkInteractions(input);
-          this.checkEnd();
-        }
-        this.cam.update(dt, this.truck, y => this.world.roadCenter(y));
+        if (steps === 6) this.simAcc = 0;
       }
-
       if (this.level) {
+        this.cam.update(dt, this.truck, y => this.world.roadCenter(y));
         if (!skipRender) {
           HR.game.renderer.render(this, dt);
           HR.game.overlay.draw(dt, this);
@@ -89,6 +71,35 @@
           truck: this.truck, level: this.level, police: this.police,
           traffic: this.traffic, world: this.world, elapsed: this.elapsed, cam: this.cam
         });
+      }
+    }
+
+    stepSim(dt) {
+      this.elapsed += dt;
+      HR.input.update(dt);
+      const input = HR.input.state;
+      HR.setCameraHeading(this.truck.heading);
+      this.world.update(dt, this.truck);
+
+      if (this.finishCooldown > 0) {
+        this.finishCooldown -= dt;
+        if (this.finishCooldown <= 0) this.running = false;
+      }
+
+      if (this.finishCooldown <= 0) {
+        this.truck.update(dt, input, this.world, this.level);
+        this.traffic.update(dt, this.world, this.truck, input, this.level);
+        const feat = this.checkEscape(dt);
+        this.updateWanted();
+        this.police.update(dt, this.world, this.truck, this.level, this.traffic, feat.hiding, feat);
+        const hazardMsg = this.police.checkHazards(this.truck, this.world);
+        if (hazardMsg) {
+          this.cam.addShake(16);
+          this.cam.triggerCinematic(1.0);
+          HR.hud.toast(hazardMsg, 2.0);
+        }
+        if (this.traffic.items.length) this.checkInteractions(input);
+        this.checkEnd();
       }
     }
 
@@ -276,6 +287,7 @@
       this.currentLevel = idx;
       this.save.unlocked = Math.max(this.save.unlocked, idx + 1);
       U.writeSave(this.save);
+      HR.audio.setPaused(false);
       this.state.startLevel(idx);
     },
 
@@ -320,6 +332,7 @@
     togglePause() {
       if (!this.state || !this.state.running) return;
       this.state.paused = !this.state.paused;
+      HR.audio.setPaused(this.state.paused);
       HR.screens.showPause(this.state.paused);
     }
   };

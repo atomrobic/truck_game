@@ -79,6 +79,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidde
   background:linear-gradient(145deg,#3c4757,#151b24);border:2px solid #4c5a6d;display:flex;align-items:center;
   justify-content:center;font-size:11px;font-weight:900;color:var(--amber);letter-spacing:1px}
 .steer-hint{font-size:8px;letter-spacing:2px;color:var(--muted)}
+.steer-arrows{display:flex;gap:10px;margin-bottom:4px}
+.steer-arrow{width:56px;height:34px;border-radius:7px;border:1px solid var(--line);
+  background:rgba(12,17,25,.86);color:var(--text);font-size:14px;font-weight:900;cursor:pointer}
+.steer-arrow.active{background:var(--amber);color:#1a1205;border-color:#ffe0a0}
 .hud.cabin .dashboard{display:none}
 
 .pedal-zone{position:absolute;right:16px;bottom:max(10px,env(safe-area-inset-bottom,0px));display:flex;align-items:flex-end;gap:8px}
@@ -104,7 +108,16 @@ html,body{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidde
 h1{margin:6px 0 0;font-size:clamp(34px,7vw,76px);line-height:.95;letter-spacing:2px;font-weight:900;
   text-shadow:0 4px 22px #000c;color:#fff}
 h2{margin:2px 0 14px;font-size:clamp(22px,4.4vw,46px);letter-spacing:8px;color:var(--amber);font-weight:900}
-.title-tag{font-size:clamp(12px,1.7vw,16px);color:#c8d4e2;margin:0 0 22px;max-width:540px;margin-inline:auto;line-height:1.5}
+.title-tag{font-size:clamp(12px,1.7vw,16px);color:#c8d4e2;margin:0 0 14px;max-width:540px;margin-inline:auto;line-height:1.5}
+.veh-picker{display:inline-flex;align-items:center;gap:14px;background:#101722d9;border:1px solid var(--line);
+  border-radius:10px;padding:8px 14px;margin:0 auto 16px;box-shadow:0 8px 24px #0007}
+.veh-arrow{width:36px;height:36px;border-radius:8px;border:1px solid var(--amber);background:#2a1e0a;
+  color:var(--amber2);font-size:14px;font-weight:900;cursor:pointer}
+.veh-arrow:active{transform:scale(.94)}
+.veh-info{min-width:170px;text-align:center}
+.veh-label{font-size:9px;letter-spacing:2px;color:var(--amber);font-weight:800}
+.veh-name{font-size:16px;font-weight:900;color:#fff;margin:2px 0}
+.veh-tag{font-size:10px;color:var(--muted);letter-spacing:1px}
 .title-buttons,.pause-buttons{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .primary-btn,.ghost-btn{border-radius:8px;padding:12px 26px;font-size:13px;font-weight:900;letter-spacing:1.5px;
   cursor:pointer;border:1px solid var(--amber);transition:transform .08s}
