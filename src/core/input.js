@@ -53,7 +53,7 @@
         e.preventDefault();
         const dx = e.clientX - lastDragX;
         lastDragX = e.clientX;
-        state.steer = HR.util.clamp(state.steer + dx / 72, -1, 1);
+        state.steer = HR.util.clamp(state.steer + dx / 48, -1, 1);
         setWheelVisual(state.steer * 140);
       });
       const release = e => { if (e.pointerId === dragPointer) dragPointer = null; };
@@ -146,10 +146,10 @@
     if (keys['arrowleft'] || keys['a']) kSteer -= 1;
     if (keys['arrowright'] || keys['d']) kSteer += 1;
     if (kSteer !== 0) {
-      state.steer = HR.util.clamp(state.steer + kSteer * dt * 3.4, -1, 1);
+      state.steer = HR.util.clamp(state.steer + kSteer * dt * 5.5, -1, 1);
       setWheelVisual(state.steer * 140);
     } else if (dragPointer === null) {
-      state.steer = HR.util.damp(state.steer, 0, 5.2, dt);
+      state.steer = HR.util.damp(state.steer, 0, 8.0, dt);
       setWheelVisual(state.steer * 140);
     }
     const keyAccel = (keys['arrowup'] || keys['w']) ? 1 : 0;

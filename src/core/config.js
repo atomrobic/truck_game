@@ -9,13 +9,13 @@
     TRUCK_W: 92,
     CAB_L: 118,
     TRAILER_L: 220,
-    MAX_SPEED: 295,          // world units / s  (~106 km/h)
-    BASE_ACCEL: 38,          // units/s^2
-    BASE_BRAKE: 58,
-    ENGINE_DRAG: 3.2,
-    ROLL_DRAG: 1.8,
-    STEER_RATE: 4.8,
-    MAX_YAW: 1.15,
+    MAX_SPEED: 310,          // world units / s
+    BASE_ACCEL: 58,          // snappy launch
+    BASE_BRAKE: 82,
+    ENGINE_DRAG: 3.0,
+    ROLL_DRAG: 1.6,
+    STEER_RATE: 7.5,
+    MAX_YAW: 1.45,
     TRAILER_FOLLOW: 1.9,
     ONE_WAY: true,
     BUST_DISTANCE: 290,

@@ -95,11 +95,11 @@
       this.tyres = Math.max(5, this.tyres - (this.speed / CFG.MAX_SPEED * 0.05 + (decel > 1 ? 0.09 : 0) + (off ? 0.08 : 0)) * dt);
       this.brakes = Math.max(5, this.brakes - (decel > 1 ? 0.13 : 0.008) * dt);
 
-      // Steering: heavy, wide, speed-sensitive
+      // Steering: responsive at both low and highway speeds
       const steerTarget = clamp(input.steer, -1, 1);
-      this.steer = damp(this.steer, steerTarget, CFG.STEER_RATE / (1 + load * 0.35), dt);
+      this.steer = damp(this.steer, steerTarget, CFG.STEER_RATE / (1 + load * 0.25), dt);
       const absSpd = Math.abs(this.speed);
-      const speedFactor = clamp(absSpd / 55, 0, 1) / (1 + absSpd / 255);
+      const speedFactor = absSpd < 1.5 ? 0 : clamp(absSpd / 28, 0.35, 1) / (1 + absSpd / 340);
       const revSign = this.speed < -1 ? -1 : 1;
       const yaw = this.steer * CFG.MAX_YAW * speedFactor * grip * revSign
         * (1 - load * 0.18) * (input.handbrake ? 1.35 : 1);
