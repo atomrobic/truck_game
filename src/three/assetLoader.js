@@ -81,8 +81,54 @@ function extractVehicleFromPack(scene, bodyName, targetLength, addLightbar) {
   return root;
 }
 
+function normalizeModel(scene, cabTargetLength) {
+  const THREE = window.HR.THREE;
+  // Remove embedded lights/cameras that Sketchfab FBX exports sometimes include
+  const toRemove = [];
+  scene.traverse(o => {
+    if (o.isLight || o.isCamera || /^(Light|Camera)$/i.test(o.name)) toRemove.push(o);
+  });
+  for (const r of toRemove) if (r.parent) r.parent.remove(r);
+
+  scene.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(scene);
+  if (rawBox.isEmpty()) return null;
+  const rawSize = rawBox.getSize(new THREE.Vector3());
+  const rawCenter = rawBox.getCenter(new THREE.Vector3());
+
+  const inner = new THREE.Group();
+  scene.position.set(-rawCenter.x, -rawBox.min.y, -rawCenter.z);
+  inner.add(scene);
+  if (rawSize.x > rawSize.z) {
+    inner.rotation.y = Math.PI / 2;
+  }
+  const horizMax = Math.max(rawSize.x, rawSize.z, 0.001);
+  const horizMin = Math.max(Math.min(rawSize.x, rawSize.z), 0.001);
+  const targetLen = (horizMax / horizMin > 2.4) ? 7.2 : cabTargetLength;
+  inner.scale.setScalar(targetLen / horizMax);
+
+  const root = new THREE.Group();
+  root.add(inner);
+  root.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return root;
+}
+
 export async function loadAssets(builders) {
   const loader = new GLTFLoader();
+
+  // Load Scania cab model if present
+  const cabPromise = new Promise(resolve => {
+    loader.load('assets/models/cab.glb', gltf => {
+      const cabModel = normalizeModel(gltf.scene, 4.8);
+      if (cabModel) builders.cab = () => cabModel.clone(true);
+      resolve(true);
+    }, undefined, () => resolve(false));
+  });
 
   // Load generic passenger car pack if present
   const packPromise = new Promise(resolve => {
@@ -111,5 +157,5 @@ export async function loadAssets(builders) {
     }, undefined, () => resolve(false));
   })));
 
-  await Promise.all([packPromise, manifestPromise]);
+  await Promise.all([cabPromise, packPromise, manifestPromise]);
 }
