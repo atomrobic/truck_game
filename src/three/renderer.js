@@ -1,6 +1,6 @@
 /* Highway Runner: Lorry Chase — Three.js 3D world renderer */
 import { ASSET_BUILDERS, S3, mat, asphaltTex, grassTex } from './models.js';
-import { loadAssets } from './assetLoader.js';
+import { loadAssets, loadMountainMap } from './assetLoader.js';
 
 const HR = window.HR;
 const THREE = HR.THREE;
@@ -335,6 +335,11 @@ const THREE = HR.THREE;
       this.hideAllPools();
 
       const isMap3D = !!level.isMap3D;
+      if (isMap3D && !this.map3d && !this.mapLoading && !this.builders.map_mountain_road) {
+        this.mapLoading = true;
+        HR.hud.toast('LOADING 3D MOUNTAIN MAP...', 3.0);
+        loadMountainMap(this.builders).then(() => { this.mapLoading = false; });
+      }
       if (isMap3D && !this.map3d && this.builders.map_mountain_road) {
         this.map3d = this.builders.map_mountain_road();
         this.scene.add(this.map3d);

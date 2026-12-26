@@ -220,10 +220,44 @@ function normalizeModel(scene, cabTargetLength, alignByAxles) {
   return root;
 }
 
+export function loadMountainMap(builders) {
+  if (builders.map_mountain_road) return Promise.resolve(true);
+  const loader = new GLTFLoader();
+  return new Promise(resolve => {
+    loader.load('assets/models/mountain_road.glb', gltf => {
+      const THREE = window.HR.THREE;
+      const root = gltf.scene;
+      root.updateMatrixWorld(true);
+      const rawBox = new THREE.Box3().setFromObject(root);
+      if (rawBox.isEmpty()) return resolve(false);
+      const rawSize = rawBox.getSize(new THREE.Vector3());
+      const rawCenter = rawBox.getCenter(new THREE.Vector3());
+      const horizMax = Math.max(rawSize.x, rawSize.z, 0.001);
+      const scale = 280 / horizMax;
+      const wrap = new THREE.Group();
+      root.position.set(-rawCenter.x, -rawBox.min.y, -rawCenter.z);
+      wrap.add(root);
+      wrap.scale.setScalar(scale);
+      wrap.position.y = -4;
+      const meshes = [];
+      wrap.traverse(o => {
+        if (o.isMesh) {
+          o.castShadow = false;
+          o.receiveShadow = true;
+          meshes.push(o);
+        }
+      });
+      wrap.userData.rayMeshes = meshes;
+      builders.map_mountain_road = () => wrap;
+      resolve(true);
+    }, undefined, () => resolve(false));
+  });
+}
+
 export async function loadAssets(builders) {
   const loader = new GLTFLoader();
 
-  // Load Scania cab model if present (flipY=true so front grille faces -Z down the road)
+  // Load Scania cab model if present (alignByAxles=true so front grille faces -Z down the road)
   const cabPromise = new Promise(resolve => {
     loader.load('assets/models/cab.glb', gltf => {
       const cabModel = normalizeModel(gltf.scene, 4.8, true);
@@ -268,37 +302,6 @@ export async function loadAssets(builders) {
     }, undefined, () => resolve(false));
   });
 
-  // Load 3D Mountain Road map if present
-  const mapPromise = new Promise(resolve => {
-    loader.load('assets/models/mountain_road.glb', gltf => {
-      const THREE = window.HR.THREE;
-      const root = gltf.scene;
-      root.updateMatrixWorld(true);
-      const rawBox = new THREE.Box3().setFromObject(root);
-      if (rawBox.isEmpty()) return resolve(false);
-      const rawSize = rawBox.getSize(new THREE.Vector3());
-      const rawCenter = rawBox.getCenter(new THREE.Vector3());
-      const horizMax = Math.max(rawSize.x, rawSize.z, 0.001);
-      const scale = 280 / horizMax;
-      const wrap = new THREE.Group();
-      root.position.set(-rawCenter.x, -rawBox.min.y, -rawCenter.z);
-      wrap.add(root);
-      wrap.scale.setScalar(scale);
-      wrap.position.y = -4;
-      const meshes = [];
-      wrap.traverse(o => {
-        if (o.isMesh) {
-          o.castShadow = false;
-          o.receiveShadow = true;
-          meshes.push(o);
-        }
-      });
-      wrap.userData.rayMeshes = meshes;
-      builders.map_mountain_road = () => wrap;
-      resolve(true);
-    }, undefined, () => resolve(false));
-  });
-
   let keys = [];
   try {
     const res = await fetch('assets/models/manifest.json', { cache: 'no-store' });
@@ -315,5 +318,5 @@ export async function loadAssets(builders) {
     }, undefined, () => resolve(false));
   })));
 
-  await Promise.all([cabPromise, packPromise, mapPromise, manifestPromise]);
+  await Promise.all([cabPromise, packPromise, manifestPromise]);
 }
