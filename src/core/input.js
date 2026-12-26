@@ -7,6 +7,7 @@
     horn: false, indicator: 0, headlights: false, wipers: false
   };
   const keys = {};
+  let touchAccel = 0, touchBrake = 0, touchHandbrake = false;
   let wheelEl, wheelAngle = 0, dragPointer = null, lastDragX = 0;
   const pressedPointers = {};
   const cb = { camera: null, pause: null, hornDown: null };
@@ -50,7 +51,7 @@
         e.preventDefault();
         const dx = e.clientX - lastDragX;
         lastDragX = e.clientX;
-        state.steer = HR.util.clamp(state.steer + dx / 95, -1, 1);
+        state.steer = HR.util.clamp(state.steer + dx / 72, -1, 1);
         setWheelVisual(state.steer * 140);
       });
       const release = e => { if (e.pointerId === dragPointer) dragPointer = null; };
@@ -58,12 +59,15 @@
       wheelEl.addEventListener('pointercancel', release);
     }
 
-    bindHold($('pedal-accel'), () => state.accel = 1, () => state.accel = 0);
-    bindHold($('pedal-brake'), () => state.brake = 1, () => state.brake = 0);
+    state.touchSteer = 0;
+    bindHold($('steer-left'), () => state.touchSteer = -1, () => { if (state.touchSteer === -1) state.touchSteer = 0; });
+    bindHold($('steer-right'), () => state.touchSteer = 1, () => { if (state.touchSteer === 1) state.touchSteer = 0; });
+    bindHold($('pedal-accel'), () => touchAccel = 1, () => touchAccel = 0);
+    bindHold($('pedal-brake'), () => touchBrake = 1, () => touchBrake = 0);
     bindHold($('btn-horn'), () => { state.horn = true; HR.audio.unlock(); HR.audio.horn(); cb.hornDown && cb.hornDown(); },
       () => state.horn = false);
-    bindHold($('pedal-handbrake'), () => { state.handbrake = true; $('pedal-handbrake').classList.add('active'); },
-      () => { state.handbrake = false; $('pedal-handbrake').classList.remove('active'); });
+    bindHold($('pedal-handbrake'), () => { touchHandbrake = true; $('pedal-handbrake').classList.add('active'); },
+      () => { touchHandbrake = false; $('pedal-handbrake').classList.remove('active'); });
 
     const indL = $('btn-ind-left'), indR = $('btn-ind-right');
     indL && indL.addEventListener('pointerdown', e => { e.preventDefault(); toggleIndicator(-1); });
@@ -91,7 +95,11 @@
       if (k === 'escape' && !e.repeat) cb.pause && cb.pause();
     });
     window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; state.accel = 0; state.brake = 0; state.horn = false; });
+    window.addEventListener('blur', () => {
+      for (const k in keys) keys[k] = false;
+      touchAccel = 0; touchBrake = 0; touchHandbrake = false;
+      state.accel = 0; state.brake = 0; state.handbrake = false; state.horn = false;
+    });
   }
 
   function toggleIndicator(dir) {
@@ -104,22 +112,25 @@
 
   function update(dt) {
     // Keyboard steers smoothly; drag input holds its own wheel angle
-    let kSteer = 0;
+    let kSteer = state.touchSteer || 0;
     if (keys['arrowleft'] || keys['a']) kSteer -= 1;
     if (keys['arrowright'] || keys['d']) kSteer += 1;
     if (kSteer !== 0) {
-      state.steer = HR.util.clamp(state.steer + kSteer * dt * 2.2, -1, 1);
+      state.steer = HR.util.clamp(state.steer + kSteer * dt * 3.4, -1, 1);
       setWheelVisual(state.steer * 140);
     } else if (dragPointer === null) {
-      state.steer = HR.util.damp(state.steer, 0, 3.4, dt);
+      state.steer = HR.util.damp(state.steer, 0, 5.2, dt);
       setWheelVisual(state.steer * 140);
     }
-    state.accel = Math.max(state.accel, (keys['arrowup'] || keys['w']) ? 1 : 0);
-    state.brake = Math.max(state.brake, (keys['arrowdown'] || keys['s']) ? 1 : 0);
-    state.handbrake = state.handbrake || !!keys[' '];
+    const keyAccel = (keys['arrowup'] || keys['w']) ? 1 : 0;
+    const keyBrake = (keys['arrowdown'] || keys['s']) ? 1 : 0;
+    state.accel = Math.max(touchAccel, keyAccel);
+    state.brake = Math.max(touchBrake, keyBrake);
+    state.handbrake = touchHandbrake || !!keys[' '];
   }
 
   function reset() {
+    touchAccel = 0; touchBrake = 0; touchHandbrake = false;
     state.steer = 0; state.accel = 0; state.brake = 0; state.handbrake = false;
     state.indicator = 0; state.horn = false;
     setWheelVisual(0);

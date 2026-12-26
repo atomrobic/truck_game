@@ -92,9 +92,11 @@
       const yaw = this.steer * CFG.MAX_YAW * speedFactor * grip
         * (1 - load * 0.18) * (input.handbrake ? 1.35 : 1);
       this.heading = U.wrapAngle(this.heading + yaw * dt);
-      // light self-aligning torque toward road tangent (assists curves without removing weight)
-      const tangent = Math.atan2(world.roadCenter(this.y + 60) - world.roadCenter(this.y - 60), 120);
-      this.heading = U.wrapAngle(this.heading + (tangent - this.heading) * 0.28 * dt);
+      // Gentle power-steering assist follows road curvature without fighting player
+      const tangent = Math.atan2(world.roadCenter(this.y + 80) - world.roadCenter(this.y - 40), 120);
+      this.heading = U.wrapAngle(this.heading + (tangent - this.heading) * 0.55 * dt);
+      // Keep one-way forward alignment (prevent spinning backwards)
+      this.heading = clamp(this.heading, tangent - 0.85, tangent + 0.85);
 
       // Lateral slip & motion
       const slipForce = (yaw * this.speed * 0.22) + (input.handbrake ? -this.steer * this.speed * 0.16 : 0);
@@ -105,8 +107,8 @@
       this.y += vy * dt;
 
       // Trailer spring-damper (swing increases with load, decreases with grip/suspension)
-      const k = 9.0 * grip / (1 + load * 0.52) * (1 + up.suspension * 0.10);
-      const c = (input.handbrake ? 1.9 : 4.0) * (1 + up.suspension * 0.14);
+      const k = 7.6 * grip / (1 + load * 0.52) * (1 + up.suspension * 0.10);
+      const c = (input.handbrake ? 2.1 : 4.6) * (1 + up.suspension * 0.14);
       this.trailerRate += (k * (this.heading - this.trailerAngle) - c * this.trailerRate) * dt;
       this.trailerAngle = clamp(this.trailerAngle + this.trailerRate * dt, -0.95, 0.95);
       const articulation = Math.abs(this.heading - this.trailerAngle);
@@ -225,9 +227,6 @@
     reset(level, world) {
       this.items = [];
       this.level = level;
-      for (let i = 0; i < level.traffic; i++) {
-        this.spawn(world, 220 + i * 280 + this.rng() * 180, true);
-      }
     }
     spawn(world, y, initial) {
       const keys = Object.keys(TRAFFIC_TYPES);
@@ -235,18 +234,19 @@
       const spec = TRAFFIC_TYPES[type];
       const lane = Math.floor(this.rng() * this.level.lanes);
       const laneX = world.laneX(lane);
-      const dir = this.rng() < 0.72 ? 1 : -1; // most same direction, some oncoming
+      const dir = 1; // strictly one-way
       const targetSpeed = U.rand(spec.speed[0], spec.speed[1]);
       this.items.push({
-        type, spec, lane, x: world.roadCenter(y) + laneX * (dir > 0 ? 1 : -1),
-        y, dir, speed: dir > 0 ? targetSpeed : targetSpeed * 0.85,
+        type, spec, lane, x: world.roadCenter(y) + laneX,
+        y, dir, speed: targetSpeed,
         targetSpeed, yieldTimer: 0, wobble: this.rng() * 6.28,
         hitCooldown: 0
       });
     }
     update(dt, world, truck, input, level) {
-      const ahead = 2500;
-      while (this.items.length < level.traffic) this.spawn(world, Math.max(truck.y + 750, world ? truck.y + ahead * 0.85 : 1200));
+      // Traffic disabled (one-way open highway)
+      this.items = [];
+      return;
       for (let i = this.items.length - 1; i >= 0; i--) {
         const v = this.items[i];
         if (v.y < truck.y - 520 || v.y > truck.y + ahead + 500) { this.items.splice(i, 1); continue; }

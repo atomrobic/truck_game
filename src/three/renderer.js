@@ -12,34 +12,56 @@ const THREE = HR.THREE;
       const THREE = HR.THREE;
       const vw = window.innerWidth || W, vh = window.innerHeight || H;
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.setSize(vw, vh, false);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.08;
+      this.renderer.toneMappingExposure = 1.15;
       container.appendChild(this.renderer.domElement);
       this.renderer.domElement.style.width = '100%';
       this.renderer.domElement.style.height = '100%';
       this.renderer.domElement.style.display = 'block';
 
       this.scene = new THREE.Scene();
-      this.camera = new THREE.PerspectiveCamera(58, vw / vh, 0.3, 420);
+      this.camera = new THREE.PerspectiveCamera(58, vw / vh, 0.3, 520);
 
       // Lighting
       this.hemi = new THREE.HemisphereLight(0xbcd7ee, 0x3b4d36, 1.0);
       this.scene.add(this.hemi);
       this.sun = new THREE.DirectionalLight(0xffdfb0, 1.7);
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(1024, 1024);
+      this.sun.shadow.mapSize.set(2048, 2048);
       this.sun.shadow.camera.near = 1;
-      this.sun.shadow.camera.far = 140;
-      const b = 34;
+      this.sun.shadow.camera.far = 180;
+      const b = 48;
       this.sun.shadow.camera.left = -b; this.sun.shadow.camera.right = b;
       this.sun.shadow.camera.top = b; this.sun.shadow.camera.bottom = -b;
-      this.sun.shadow.bias = -0.0005;
+      this.sun.shadow.bias = -0.0004;
       this.scene.add(this.sun);
       this.scene.add(this.sun.target);
+
+      // Distant 3D mountain/hill horizon ring & sun/moon disc
+      const hillGeo = new THREE.CylinderGeometry(185, 195, 28, 48, 1, true);
+      const hPos = hillGeo.attributes.position;
+      for (let i = 0; i < hPos.count; i++) {
+        if (hPos.getY(i) > 0) {
+          const ang = Math.atan2(hPos.getZ(i), hPos.getX(i));
+          const peak = 8 + Math.sin(ang * 5) * 6 + Math.cos(ang * 11) * 4 + Math.sin(ang * 19) * 2.5;
+          hPos.setY(i, peak);
+        }
+      }
+      hillGeo.computeVertexNormals();
+      this.hillRing = new THREE.Mesh(hillGeo, new THREE.MeshBasicMaterial({
+        color: '#3c5260', side: THREE.BackSide, fog: true
+      }));
+      this.scene.add(this.hillRing);
+
+      this.sunDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(9, 24),
+        new THREE.MeshBasicMaterial({ color: '#ffe5a8', fog: false })
+      );
+      this.scene.add(this.sunDisc);
 
       // Ground
       const gTex = grassTex(); gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(60, 60);
@@ -63,6 +85,13 @@ const THREE = HR.THREE;
         mat('#ece0b4', 0.7, 0.05), 90);
       this.dashMesh.castShadow = false; this.dashMesh.receiveShadow = true;
       this.scene.add(this.dashMesh);
+
+      // Roadside reflector bollards for 3D depth & speed feel
+      this.postMesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.12, 0.65, 0.12),
+        mat('#f5b942', 0.35, 0.25, { emissive: '#ff9818', emissiveIntensity: 0.35 }), 120);
+      this.postMesh.castShadow = true; this.postMesh.receiveShadow = true;
+      this.scene.add(this.postMesh);
       this.dummy = new THREE.Object3D();
 
       // Guardrails for ghat/bridge
@@ -193,7 +222,9 @@ const THREE = HR.THREE;
           })();
         }
         this.scene.background = this.skyCache[key];
-        this.scene.fog = new THREE.Fog(pal.fog, 26, 135);
+        this.scene.fog = new THREE.Fog(pal.fog, 38, 195);
+        this.hillRing.material.color.set(pal.hillFar);
+        this.sunDisc.material.color.set((pal.night || 0) > 0.45 ? '#e6eefc' : '#ffe29a');
         this.ground.material.color.set('#ffffff').lerp(new THREE.Color(pal.ground), 0.35);
         this.roadMesh.material.color.set(level.rain > 0 ? '#30363e' : '#ffffff');
         this.roadMesh.material.roughness = level.rain > 0 ? 0.32 : 0.78;
@@ -213,9 +244,13 @@ const THREE = HR.THREE;
       this.setPalette(level, dt);
       this.hideAllPools();
 
-      // Place ground & sun relative to truck
+      // Place ground, horizon hills, sun disc & sun relative to truck
       const tx = truck.x * S3, tz = -truck.y * S3;
       this.ground.position.set(tx, -0.06, tz - 20);
+      this.hillRing.position.set(tx, 6, tz);
+      const nightVal = HR.PALETTES[level.env].night || 0;
+      this.sunDisc.position.set(tx - 45, lerp(48, 56, nightVal), tz - 165);
+      this.sunDisc.lookAt(tx, 2, tz);
       this.sun.position.set(tx - 28, this.currentEnv === 'night' ? 24 : 46, tz - 36);
       this.sun.target.position.set(tx, 0, tz - 12);
       this.sun.target.updateMatrixWorld();
@@ -249,6 +284,21 @@ const THREE = HR.THREE;
       }
       this.dashMesh.count = di;
       this.dashMesh.instanceMatrix.needsUpdate = true;
+
+      // Roadside reflector bollards
+      let pi = 0;
+      for (let y = yStart; y < yStart + this.ROAD_N * step && pi < 118; y += step * 2) {
+        const c = world.roadCenter(y);
+        for (const side of [-1, 1]) {
+          this.dummy.position.set((c + side * (half + 0.55)) * S3, 0.32, -y * S3);
+          this.dummy.rotation.set(0, 0, 0);
+          this.dummy.scale.set(1, 1, 1);
+          this.dummy.updateMatrix();
+          this.postMesh.setMatrixAt(pi++, this.dummy.matrix);
+        }
+      }
+      this.postMesh.count = pi;
+      this.postMesh.instanceMatrix.needsUpdate = true;
 
       // Roadside scenery
       this.renderScenery(world, level, truck);
@@ -420,6 +470,7 @@ const THREE = HR.THREE;
       const { truck, world, cam } = state;
       const tx = truck.x * S3, tz = -truck.y * S3;
       const rc = world.roadCenter(truck.y) * S3;
+      const speedRatio = clamp(truck.speed / HR.CFG.MAX_SPEED, 0, 1);
       let px, py, pz, lx, ly, lz, fov;
       if (cam.mode === 0) {
         // Top-down (slightly angled 2.5D)
@@ -432,16 +483,20 @@ const THREE = HR.THREE;
         py = 2.65; pz = tz - 1.05;
         lx = px + Math.sin(truck.heading) * 24;
         ly = 2.2; lz = pz - Math.cos(truck.heading) * 24;
-        fov = 68;
+        fov = 66 + speedRatio * 8;
       } else {
-        // Angled chase / cinematic
+        // Dynamic 3D chase / cinematic
         const cine = cam.mode === 3;
-        const blend = cine ? 0.62 : 0.45;
-        px = lerp(tx, rc, blend); py = cine ? 3.4 : 3.8; pz = tz + (cine ? 12.8 : 15.5);
-        lx = lerp(tx, rc, 0.3); ly = cine ? 2.5 : 2.4; lz = tz - 30;
-        fov = cine ? 40 : 58;
+        const blend = cine ? 0.55 : 0.35;
+        px = lerp(tx, rc, blend) - Math.sin(truck.heading) * 1.4;
+        py = cine ? 3.2 : 3.55;
+        pz = tz + (cine ? 11.8 : 13.8);
+        lx = lerp(tx, rc, 0.25) + Math.sin(truck.heading) * 3.5;
+        ly = cine ? 2.2 : 2.1;
+        lz = tz - 34;
+        fov = (cine ? 44 : 58) + speedRatio * 10;
       }
-      const rate = cam.mode === 2 ? 18 : 6.5;
+      const rate = cam.mode === 2 ? 18 : 7.5;
       this.camPos.x = damp(this.camPos.x, px, rate, dt);
       this.camPos.y = damp(this.camPos.y, py, rate, dt);
       this.camPos.z = damp(this.camPos.z, pz, rate, dt);
@@ -452,8 +507,11 @@ const THREE = HR.THREE;
       this.camera.position.x += cam.shakeX * 0.008;
       this.camera.position.y += cam.shakeY * 0.008;
       this.camera.lookAt(this.camLook);
+      if (cam.mode !== 0) {
+        this.camera.rotation.z += clamp(-truck.steer * speedRatio * 0.035, -0.04, 0.04);
+      }
       if (Math.abs(this.camera.fov - fov) > 0.05) {
-        this.camera.fov = damp(this.camera.fov, fov, 8, dt);
+        this.camera.fov = damp(this.camera.fov, fov, 6, dt);
         this.camera.updateProjectionMatrix();
       }
     }

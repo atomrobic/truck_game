@@ -9,14 +9,15 @@
     TRUCK_W: 92,
     CAB_L: 118,
     TRAILER_L: 220,
-    MAX_SPEED: 258,          // world units / s  (~93 km/h at 10 px/m)
-    BASE_ACCEL: 25,          // units/s^2
-    BASE_BRAKE: 42,
-    ENGINE_DRAG: 3.5,
-    ROLL_DRAG: 2.0,
-    STEER_RATE: 2.6,
-    MAX_YAW: 0.85,
+    MAX_SPEED: 295,          // world units / s  (~106 km/h)
+    BASE_ACCEL: 38,          // units/s^2
+    BASE_BRAKE: 58,
+    ENGINE_DRAG: 3.2,
+    ROLL_DRAG: 1.8,
+    STEER_RATE: 4.8,
+    MAX_YAW: 1.15,
     TRAILER_FOLLOW: 1.9,
+    ONE_WAY: true,
     BUST_DISTANCE: 290,
     BUST_SPEED: 42,
     CAMERA_MODES: ['TOP', 'CHASE', 'CABIN', 'CINEMA']
@@ -59,7 +60,7 @@
   HR.LEVELS = [
     {
       id: 0, name: 'Town Run', place: 'THIRUVANANTHAPURAM OUTSKIRTS',
-      env: 'town', lanes: 2, distance: 900, traffic: 4, parTime: 72,
+      env: 'town', lanes: 2, distance: 900, traffic: 0, parTime: 72,
       cargo: 'Sealed Customs Files', load: 0.55, startWanted: 1,
       brief: 'Arjun is hauling sealed customs clearance files to Vizhinjam Port. A tip-off has painted him as a smuggler. A single police jeep has picked up his tail on the town road — keep the lorry moving and reach the first checkpoint.',
       news: {
@@ -71,7 +72,7 @@
     },
     {
       id: 1, name: 'National Highway', place: 'NH 66 / KOLLAM stretch',
-      env: 'highway', lanes: 3, distance: 1100, traffic: 6, parTime: 82,
+      env: 'highway', lanes: 3, distance: 1100, traffic: 0, parTime: 82,
       cargo: 'Spice Chamber Samples', load: 0.65, startWanted: 2,
       brief: 'Two jeeps now shadow the lorry on the fast highway. Lane discipline and a steady speed will keep the trailer stable.',
       news: {
@@ -82,7 +83,7 @@
     },
     {
       id: 2, name: 'Market Crawl', place: 'KOTTAYAM MARKET ROAD',
-      env: 'market', lanes: 2, distance: 1000, traffic: 8, parTime: 95,
+      env: 'market', lanes: 2, distance: 1000, traffic: 0, parTime: 95,
       cargo: 'Ayurvedic Consignment', load: 0.8, startWanted: 3,
       brief: 'Barricades at the market approaches. Thread the narrow lanes, use the horn, and do not let the police box you in.',
       news: {
@@ -93,7 +94,7 @@
     },
     {
       id: 3, name: 'Ghat Descent', place: 'KUTHIRAN GHAT PASS',
-      env: 'ghat', lanes: 2, distance: 1200, traffic: 5, parTime: 100,
+      env: 'ghat', lanes: 2, distance: 1200, traffic: 0, parTime: 100,
       cargo: 'Sealed Timber Pallets', load: 0.95, startWanted: 3,
       brief: 'A loaded lorry on a winding ghat: brake early, steer gently, and watch the trailer swing on every bend.',
       news: {
@@ -104,7 +105,7 @@
     },
     {
       id: 4, name: 'Night Relay', place: 'ALAPPUZHA BYPASS / AFTER DARK',
-      env: 'night', lanes: 3, distance: 1250, traffic: 5, parTime: 95,
+      env: 'night', lanes: 3, distance: 1250, traffic: 0, parTime: 95,
       cargo: 'Port Manifest Boxes', load: 0.7, startWanted: 4,
       brief: 'Spike strips have been reported on the bypass. Switch on the headlights, watch the shoulder, and duck into a fuel station hideout if the busted meter climbs.',
       news: {
@@ -115,7 +116,7 @@
     },
     {
       id: 5, name: 'Monsoon Run', place: 'CHENGANNUR / HEAVY RAIN',
-      env: 'monsoon', lanes: 2, distance: 1300, traffic: 6, parTime: 110,
+      env: 'monsoon', lanes: 2, distance: 1300, traffic: 0, parTime: 110,
       cargo: 'Waterproof Evidence Cases', load: 0.75, startWanted: 4,
       brief: 'Monsoon rain cuts grip and braking. Use the wipers, ease off the brakes, and keep the trailer straight through standing water.',
       news: {
@@ -126,7 +127,7 @@
     },
     {
       id: 6, name: 'The Causeway', place: 'VIZHINJAM APPROACH BRIDGE',
-      env: 'bridge', lanes: 3, distance: 1150, traffic: 5, parTime: 90,
+      env: 'bridge', lanes: 3, distance: 1150, traffic: 0, parTime: 90,
       cargo: 'Customs Seal Archive', load: 0.85, startWanted: 4,
       brief: 'No side roads on the causeway. Police are coordinating a rolling block — pick your lane early and keep momentum.',
       news: {
@@ -137,7 +138,7 @@
     },
     {
       id: 7, name: 'City Grid', place: 'THIRUVANANTHAPURAM CITY',
-      env: 'city', lanes: 3, distance: 1350, traffic: 9, parTime: 105,
+      env: 'city', lanes: 3, distance: 1350, traffic: 0, parTime: 105,
       cargo: 'Original Shipping Ledger', load: 0.65, startWanted: 5,
       brief: 'A helicopter spotlight now tracks the truck through the city. Use tunnels and fuel-station cut-throughs to shake the pursuit.',
       news: {
@@ -148,7 +149,7 @@
     },
     {
       id: 8, name: 'Toll Plaza', place: 'VIZHINJAM TOLL GATE',
-      env: 'toll', lanes: 3, distance: 1100, traffic: 7, parTime: 95,
+      env: 'toll', lanes: 3, distance: 1100, traffic: 0, parTime: 95,
       cargo: 'Customs Seal Archive', load: 0.8, startWanted: 5,
       brief: 'The toll plaza is the last choke point. Spike strips, barricades and cruisers are all in play — keep speed and protect the cargo.',
       news: {
@@ -159,7 +160,7 @@
     },
     {
       id: 9, name: 'Final Port Run', place: 'VIZHINJAM PORT / GATE 4',
-      env: 'port', lanes: 3, distance: 1500, traffic: 6, parTime: 112,
+      env: 'port', lanes: 3, distance: 1500, traffic: 0, parTime: 112,
       cargo: 'Proof of Innocence', load: 0.9, startWanted: 5,
       brief: 'Everything is on the line. Reach Gate 4 with the cargo intact before the intercept squad stops you. The truth is in the back of the lorry.',
       news: {
