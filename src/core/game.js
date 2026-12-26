@@ -212,12 +212,17 @@
         HR.hud.toast('CAMERA: ' + CFG.CAMERA_MODES[m], 1.1);
       };
       HR.input.cb.pause = () => this.togglePause();
-      window.addEventListener('resize', () => {
-        const w = window.innerWidth, h = window.innerHeight;
-        this.renderer.renderer.setSize(w, h, false);
-        this.renderer.camera.aspect = w / h;
-        this.renderer.camera.updateProjectionMatrix();
+      const onResize = () => this.resize();
+      window.addEventListener('resize', onResize);
+      window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
+      document.addEventListener('fullscreenchange', () => setTimeout(onResize, 60));
+      document.addEventListener('webkitfullscreenchange', () => setTimeout(onResize, 60));
+      window.addEventListener('keydown', e => {
+        if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          this.toggleFullscreen();
+        }
       });
+      this.resize();
       let last = performance.now();
       const loop = now => {
         const dt = now - last; last = now;
@@ -226,6 +231,45 @@
       };
       requestAnimationFrame(loop);
       this.ready = true;
+    },
+
+    resize() {
+      if (!this.renderer) return;
+      const w = window.innerWidth || CFG.W, h = window.innerHeight || CFG.H;
+      this.renderer.renderer.setSize(w, h, false);
+      this.renderer.camera.aspect = w / h;
+      this.renderer.camera.updateProjectionMatrix();
+    },
+
+    isFullscreen() {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    },
+
+    enterFullscreen() {
+      if (this.isFullscreen()) return;
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) {
+        try {
+          const p = req.call(el);
+          if (p && p.then) {
+            p.then(() => {
+              if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(() => {});
+              }
+            }).catch(() => {});
+          }
+        } catch (_) {}
+      }
+    },
+
+    toggleFullscreen() {
+      if (this.isFullscreen()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) try { exit.call(document); } catch (_) {}
+      } else {
+        this.enterFullscreen();
+      }
     },
 
     startLevel(idx) {

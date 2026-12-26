@@ -22,11 +22,24 @@
   function wire() {
     $('btn-start').addEventListener('click', () => {
       HR.audio.unlock();
+      HR.game.enterFullscreen();
       showBrief(HR.game.save.unlocked - 1);
     });
     $('btn-garage-title').addEventListener('click', () => { garageReturn = 'screen-title'; showGarage(); });
     $('btn-levels-title').addEventListener('click', () => showLevels());
-    $('btn-go').addEventListener('click', () => { hideAll(); HR.game.startLevel(pendingLevel); });
+    $('btn-fullscreen-title').addEventListener('click', () => HR.game.toggleFullscreen());
+    $('btn-fullscreen').addEventListener('click', () => HR.game.toggleFullscreen());
+    $('btn-fullscreen').addEventListener('pointerdown', e => e.stopPropagation());
+    const syncFsLabel = () => {
+      const fs = HR.game.isFullscreen();
+      const tb = $('btn-fullscreen-title');
+      if (tb) tb.textContent = fs ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+      const hb = $('btn-fullscreen');
+      if (hb) hb.innerHTML = fs ? 'EXIT<br><span>⛶</span>' : 'FULL<br><span>⛶</span>';
+    };
+    document.addEventListener('fullscreenchange', syncFsLabel);
+    document.addEventListener('webkitfullscreenchange', syncFsLabel);
+    $('btn-go').addEventListener('click', () => { HR.game.enterFullscreen(); hideAll(); HR.game.startLevel(pendingLevel); });
     $('btn-news-next').addEventListener('click', () => {
       if (newsQueue.length) showNews(newsQueue.shift(), newsCallback);
       else { const cb = newsCallback; newsCallback = null; cb && cb(); }

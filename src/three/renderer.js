@@ -10,9 +10,10 @@ const THREE = HR.THREE;
   class Renderer3D {
     constructor(container) {
       const THREE = HR.THREE;
+      const vw = window.innerWidth || W, vh = window.innerHeight || H;
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      this.renderer.setSize(W, H, false);
+      this.renderer.setSize(vw, vh, false);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -23,7 +24,7 @@ const THREE = HR.THREE;
       this.renderer.domElement.style.display = 'block';
 
       this.scene = new THREE.Scene();
-      this.camera = new THREE.PerspectiveCamera(58, W / H, 0.3, 420);
+      this.camera = new THREE.PerspectiveCamera(58, vw / vh, 0.3, 420);
 
       // Lighting
       this.hemi = new THREE.HemisphereLight(0xbcd7ee, 0x3b4d36, 1.0);
