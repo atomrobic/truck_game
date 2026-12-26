@@ -73,8 +73,10 @@
       const drag = CFG.ENGINE_DRAG * (1 - throttle * 0.7) + CFG.ROLL_DRAG + this.speed * this.speed * 0.00010;
       const offDrag = off ? (28 + rain * 10) : 0;
       const spikeDrag = this.spikeTimer > 0 ? 34 : 0;
+      const slope = world.roadSlope ? world.roadSlope(this.y) : 0;
+      const slopeForce = -Math.sin(Math.atan(slope)) * 18;
 
-      this.speed = clamp(this.speed + (accel * throttle - decel - drag - offDrag - spikeDrag) * dt, 0, maxSpeed);
+      this.speed = clamp(this.speed + (accel * throttle - decel - drag - offDrag - spikeDrag + slopeForce) * dt, 0, maxSpeed);
       this.braking = decel > 1;
       this.spikeTimer = Math.max(0, this.spikeTimer - dt);
       this.crashCooldown = Math.max(0, this.crashCooldown - dt);

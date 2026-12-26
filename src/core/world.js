@@ -83,6 +83,18 @@
       const f = 0.00042;
       return (NOISE(y * f, s) * 0.7 + NOISE(y * f * 2.3, s + 9) * 0.3) * this.curveAmp;
     }
+    roadElevation(y) {
+      if (y <= 0) return 0;
+      const env = this.level ? this.level.env : 'town';
+      const amp = env === 'ghat' ? 145 : (env === 'bridge' ? 68 : (env === 'town' || env === 'market' || env === 'city' || env === 'toll' ? 20 : 48));
+      const ramp = clamp(y / 380, 0, 1);
+      const s = this.seed + 313;
+      const n = NOISE(y * 0.00036, s) * 0.7 + NOISE(y * 0.0009, s + 17) * 0.3;
+      return n * amp * ramp * ramp;
+    }
+    roadSlope(y) {
+      return (this.roadElevation(y + 40) - this.roadElevation(y - 40)) / 80;
+    }
     roadHalf() { return (this.level.lanes * CFG.LANE) / 2 + CFG.SHOULDER; }
     laneX(lane) {
       const n = this.level.lanes;

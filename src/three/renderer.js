@@ -102,6 +102,37 @@ const THREE = HR.THREE;
       this.pools = {};
       this.builders = Object.assign({}, ASSET_BUILDERS);
       this.skyCache = {};
+      this.envCache = {};
+      this.pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.pmrem.compileEquirectangularShader();
+
+      // Additive glow sprites for headlights, brake lights & sirens
+      const glowTex = (() => {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+        const x = c.getContext('2d');
+        const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.32, 'rgba(255,255,255,0.55)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      })();
+      const makeHalo = (color, scale) => {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+        }));
+        sp.scale.setScalar(scale);
+        sp.visible = false;
+        this.scene.add(sp);
+        return sp;
+      };
+      this.haloHeadL = makeHalo(0xffe8a6, 2.6);
+      this.haloHeadR = makeHalo(0xffe8a6, 2.6);
+      this.haloBrakeL = makeHalo(0xff2838, 1.5);
+      this.haloBrakeR = makeHalo(0xff2838, 1.5);
+      this.haloSiren = makeHalo(0xff263d, 3.2);
 
       // Vehicle lighting
       this.headL = new THREE.SpotLight(0xffe9b0, 0, 65, 0.52, 0.45, 1.4);
@@ -168,10 +199,11 @@ const THREE = HR.THREE;
       for (let i = 0; i <= this.ROAD_N; i++) {
         const wy = yStart + i * step;
         const c = world.roadCenter(wy);
+        const ey = (world.roadElevation ? world.roadElevation(wy) : 0) * S3 + yOff;
         const z = -wy * S3;
         const k = i * 6;
-        pos[k] = (c + widthL) * S3; pos[k + 1] = yOff; pos[k + 2] = z;
-        pos[k + 3] = (c + widthR) * S3; pos[k + 4] = yOff; pos[k + 5] = z;
+        pos[k] = (c + widthL) * S3; pos[k + 1] = ey; pos[k + 2] = z;
+        pos[k + 3] = (c + widthR) * S3; pos[k + 4] = ey; pos[k + 5] = z;
         const u = i * 2 * 2;
         uv[u] = 0; uv[u + 1] = wy * 0.03;
         uv[u + 2] = 1; uv[u + 3] = wy * 0.03;
@@ -210,25 +242,33 @@ const THREE = HR.THREE;
         this.currentEnv = level.env;
         const key = level.env;
         if (!this.skyCache[key]) {
-          this.skyCache[key] = (() => {
-            const c = document.createElement('canvas'); c.width = 4; c.height = 256;
-            const x = c.getContext('2d');
-            const g = x.createLinearGradient(0, 0, 0, 256);
-            g.addColorStop(0, pal.skyTop); g.addColorStop(0.72, pal.skyBot); g.addColorStop(1, pal.fog);
-            x.fillStyle = g; x.fillRect(0, 0, 4, 256);
-            const t = new THREE.CanvasTexture(c);
-            t.colorSpace = THREE.SRGBColorSpace;
-            return t;
-          })();
+          const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+          const x = c.getContext('2d');
+          const g = x.createLinearGradient(0, 0, 0, 256);
+          g.addColorStop(0, pal.skyTop); g.addColorStop(0.55, pal.skyBot); g.addColorStop(0.68, pal.fog);
+          g.addColorStop(1, pal.ground);
+          x.fillStyle = g; x.fillRect(0, 0, 64, 256);
+          // Warm sun/moon reflection spot for PBR environment map
+          const sg = x.createRadialGradient(22, 86, 1, 22, 86, 26);
+          sg.addColorStop(0, (pal.night || 0) > 0.45 ? 'rgba(220,235,255,0.8)' : 'rgba(255,240,190,0.95)');
+          sg.addColorStop(1, 'rgba(255,255,255,0)');
+          x.fillStyle = sg; x.fillRect(0, 50, 64, 80);
+          const t = new THREE.CanvasTexture(c);
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.mapping = THREE.EquirectangularReflectionMapping;
+          this.skyCache[key] = t;
+          this.envCache[key] = this.pmrem.fromEquirectangular(t).texture;
         }
         this.scene.background = this.skyCache[key];
+        this.scene.environment = this.envCache[key];
         this.scene.fog = new THREE.Fog(pal.fog, 38, 195);
         this.hillRing.material.color.set(pal.hillFar);
         this.sunDisc.material.color.set((pal.night || 0) > 0.45 ? '#e6eefc' : '#ffe29a');
         this.ground.material.color.set('#ffffff').lerp(new THREE.Color(pal.ground), 0.35);
-        this.roadMesh.material.color.set(level.rain > 0 ? '#30363e' : '#ffffff');
-        this.roadMesh.material.roughness = level.rain > 0 ? 0.32 : 0.78;
-        this.roadMesh.material.metalness = level.rain > 0 ? 0.32 : 0.12;
+        this.roadMesh.material.color.set(level.rain > 0 ? '#2b323b' : '#ffffff');
+        this.roadMesh.material.roughness = level.rain > 0 ? 0.16 : 0.72;
+        this.roadMesh.material.metalness = level.rain > 0 ? 0.48 : 0.14;
+        this.roadMesh.material.envMapIntensity = level.rain > 0 ? 1.8 : 0.55;
         this.shoulderMesh.material.color.set(pal.roadEdge);
       }
       // time of day lighting
@@ -246,13 +286,14 @@ const THREE = HR.THREE;
 
       // Place ground, horizon hills, sun disc & sun relative to truck
       const tx = truck.x * S3, tz = -truck.y * S3;
-      this.ground.position.set(tx, -0.06, tz - 20);
-      this.hillRing.position.set(tx, 6, tz);
+      const ty = (world.roadElevation ? world.roadElevation(truck.y) : 0) * S3;
+      this.ground.position.set(tx, ty - 0.14, tz - 20);
+      this.hillRing.position.set(tx, ty + 6, tz);
       const nightVal = HR.PALETTES[level.env].night || 0;
-      this.sunDisc.position.set(tx - 45, lerp(48, 56, nightVal), tz - 165);
-      this.sunDisc.lookAt(tx, 2, tz);
-      this.sun.position.set(tx - 28, this.currentEnv === 'night' ? 24 : 46, tz - 36);
-      this.sun.target.position.set(tx, 0, tz - 12);
+      this.sunDisc.position.set(tx - 45, ty + lerp(48, 56, nightVal), tz - 165);
+      this.sunDisc.lookAt(tx, ty + 2, tz);
+      this.sun.position.set(tx - 28, ty + (this.currentEnv === 'night' ? 24 : 46), tz - 36);
+      this.sun.target.position.set(tx, ty, tz - 12);
       this.sun.target.updateMatrixWorld();
 
       // Road ribbons
@@ -273,10 +314,12 @@ const THREE = HR.THREE;
       let di = 0;
       for (let y = yStart; y < yStart + this.ROAD_N * step && di < 90; y += step) {
         const c = world.roadCenter(y);
+        const ey = (world.roadElevation ? world.roadElevation(y) : 0) * S3;
+        const sl = world.roadSlope ? Math.atan(world.roadSlope(y)) : 0;
         for (let l = 1; l < level.lanes; l++) {
           const lx = -half + l * HR.CFG.LANE + HR.CFG.SHOULDER;
-          this.dummy.position.set((c + lx) * S3, 0.035, -y * S3);
-          this.dummy.rotation.set(0, 0, 0);
+          this.dummy.position.set((c + lx) * S3, ey + 0.035, -y * S3);
+          this.dummy.rotation.set(sl, 0, 0);
           this.dummy.scale.set(1, 1, 1);
           this.dummy.updateMatrix();
           this.dashMesh.setMatrixAt(di++, this.dummy.matrix);
@@ -289,8 +332,9 @@ const THREE = HR.THREE;
       let pi = 0;
       for (let y = yStart; y < yStart + this.ROAD_N * step && pi < 118; y += step * 2) {
         const c = world.roadCenter(y);
+        const ey = (world.roadElevation ? world.roadElevation(y) : 0) * S3;
         for (const side of [-1, 1]) {
-          this.dummy.position.set((c + side * (half + 0.55)) * S3, 0.32, -y * S3);
+          this.dummy.position.set((c + side * (half + 0.55)) * S3, ey + 0.32, -y * S3);
           this.dummy.rotation.set(0, 0, 0);
           this.dummy.scale.set(1, 1, 1);
           this.dummy.updateMatrix();
@@ -322,40 +366,64 @@ const THREE = HR.THREE;
       }
 
       // Police & hazards
+      const elev = y => (world.roadElevation ? world.roadElevation(y) : 0) * S3;
+      const pitch = y => world.roadSlope ? Math.atan(world.roadSlope(y)) : 0;
       for (const j of police.jeeps) {
         if (!j.active) continue;
-        this.get('jeep', j.x * S3, 0, -j.y * S3, -j.heading);
+        const jo = this.get('jeep', j.x * S3, elev(j.y), -j.y * S3, -j.heading);
+        jo.rotation.x = pitch(j.y);
       }
       for (const b of police.barricades) {
         if (b.hit) continue;
-        this.get('barricade', b.x * S3, 0, -b.y * S3, 0);
+        this.get('barricade', b.x * S3, elev(b.y), -b.y * S3, 0);
       }
       for (const s of police.spikes) {
         if (s.hit) continue;
-        this.get('spikes', s.x * S3, 0, -s.y * S3, 0);
+        this.get('spikes', s.x * S3, elev(s.y), -s.y * S3, 0);
       }
 
-      // Truck cab + articulated trailer
-      const cab = this.get('cab', tx, 0, tz, -truck.heading);
-      const h = truck.hitch, tc = truck.trailerCenter;
-      const trailer = this.get('trailer', tc.x * S3, 0, -tc.y * S3, -truck.trailerAngle);
+      // Truck cab + articulated trailer (pitched to 3D road slope)
+      const cab = this.get('cab', tx, ty, tz, -truck.heading);
+      cab.rotation.x = pitch(truck.y);
+      const tc = truck.trailerCenter;
+      const tElev = elev(tc.y);
+      const trailer = this.get('trailer', tc.x * S3, tElev, -tc.y * S3, -truck.trailerAngle);
+      trailer.rotation.x = pitch(tc.y);
       // brake / indicator emissive pulse
       const braking = truck.braking;
-      const blink = Math.floor(truck.indBlink * 2.2) % 2 === 0;
       cab.userData.braking = braking;
 
-      // Lights
+      // Lights & additive glow halos
       const night = HR.PALETTES[level.env].night || 0;
       const headOn = truck.headlights || night > 0.45;
-      const hl = headOn ? (2.2 + night * 2.5) : 0;
+      const hl = headOn ? (2.4 + night * 2.8) : 0;
       const fwdX = Math.sin(truck.heading), fwdZ = -Math.cos(truck.heading);
       const rightX = Math.cos(truck.heading), rightZ = Math.sin(truck.heading);
-      this.headL.position.set(tx + rightX * -0.95 + fwdX * 1.9, 1.4, tz + rightZ * -0.95 + fwdZ * 1.9);
-      this.headL.target.position.set(tx + fwdX * 28, 0, tz + fwdZ * 28);
-      this.headR.position.set(tx + rightX * 0.95 + fwdX * 1.9, 1.4, tz + rightZ * 0.95 + fwdZ * 1.9);
-      this.headR.target.position.set(tx + fwdX * 28, 0, tz + fwdZ * 28);
+      const hlY = ty + 1.4, targetY = elev(truck.y + 28 / S3);
+      this.headL.position.set(tx + rightX * -0.95 + fwdX * 1.9, hlY, tz + rightZ * -0.95 + fwdZ * 1.9);
+      this.headL.target.position.set(tx + fwdX * 28, targetY, tz + fwdZ * 28);
+      this.headR.position.set(tx + rightX * 0.95 + fwdX * 1.9, hlY, tz + rightZ * 0.95 + fwdZ * 1.9);
+      this.headR.target.position.set(tx + fwdX * 28, targetY, tz + fwdZ * 28);
       this.headL.intensity = this.headR.intensity = hl;
       this.headL.target.updateMatrixWorld(); this.headR.target.updateMatrixWorld();
+
+      this.haloHeadL.visible = this.haloHeadR.visible = headOn;
+      if (headOn) {
+        this.haloHeadL.position.set(tx + rightX * -0.95 + fwdX * 2.15, ty + 1.15, tz + rightZ * -0.95 + fwdZ * 2.15);
+        this.haloHeadR.position.set(tx + rightX * 0.95 + fwdX * 2.15, ty + 1.15, tz + rightZ * 0.95 + fwdZ * 2.15);
+      }
+      const showBrake = braking || night > 0.35;
+      this.haloBrakeL.visible = this.haloBrakeR.visible = showBrake;
+      if (showBrake) {
+        const tFwdX = Math.sin(truck.trailerAngle), tFwdZ = -Math.cos(truck.trailerAngle);
+        const tRx = Math.cos(truck.trailerAngle), tRz = Math.sin(truck.trailerAngle);
+        const bx = tc.x * S3 - tFwdX * 3.1, bz = -tc.y * S3 - tFwdZ * 3.1;
+        this.haloBrakeL.position.set(bx - tRx * 0.95, tElev + 1.05, bz - tRz * 0.95);
+        this.haloBrakeR.position.set(bx + tRx * 0.95, tElev + 1.05, bz + tRz * 0.95);
+        const bScale = braking ? 1.85 : 0.95;
+        this.haloBrakeL.scale.setScalar(bScale);
+        this.haloBrakeR.scale.setScalar(bScale);
+      }
 
       // Police siren glow on nearest active jeep
       let nearestJ = null, nd = 9999;
@@ -365,24 +433,32 @@ const THREE = HR.THREE;
         if (d < nd) { nd = d; nearestJ = j; }
       }
       if (nearestJ && nd < 60) {
-        this.sirenLight.position.set(nearestJ.x * S3, 2.4, -nearestJ.y * S3);
-        this.sirenLight.color.set(Math.floor(nearestJ.flash) % 2 ? 0xff263d : 0x2b8fff);
-        this.sirenLight.intensity = 3.4;
-      } else this.sirenLight.intensity = 0;
+        const jElev = elev(nearestJ.y);
+        const sCol = Math.floor(nearestJ.flash) % 2 ? 0xff263d : 0x2b8fff;
+        this.sirenLight.position.set(nearestJ.x * S3, jElev + 2.4, -nearestJ.y * S3);
+        this.sirenLight.color.set(sCol);
+        this.sirenLight.intensity = 3.6;
+        this.haloSiren.visible = true;
+        this.haloSiren.position.set(nearestJ.x * S3, jElev + 2.05, -nearestJ.y * S3);
+        this.haloSiren.material.color.setHex(sCol);
+      } else {
+        this.sirenLight.intensity = 0;
+        this.haloSiren.visible = false;
+      }
 
       // Helicopter + spotlight
       if (police.heli) {
-        const heli = this.get('heli', police.heli.x * S3, 19, -police.heli.y * S3, 0);
+        const heli = this.get('heli', police.heli.x * S3, ty + 19, -police.heli.y * S3, 0);
         if (heli.userData.rotor) heli.userData.rotor.rotation.y += dt * 24;
-        this.heliSpot.position.set(police.heli.x * S3, 18, -police.heli.y * S3);
-        this.heliSpot.target.position.set(tx, 0, tz - 2);
+        this.heliSpot.position.set(police.heli.x * S3, ty + 18, -police.heli.y * S3);
+        this.heliSpot.target.position.set(tx, ty, tz - 2);
         this.heliSpot.intensity = 5.5;
         this.heliSpot.target.updateMatrixWorld();
       } else this.heliSpot.intensity = 0;
 
       // Rain & lightning
       this.rain.visible = (level.rain || 0) > 0.05;
-      if (this.rain.visible) this.updateRain(dt, level.rain, tx, tz);
+      if (this.rain.visible) this.updateRain(dt, level.rain, tx, ty, tz);
       if (level.rain > 0.6) {
         this.lightning = Math.max(0, this.lightning - dt * 3.5);
         if (this.lightning <= 0 && Math.random() < 0.002) this.lightning = 1.6;
@@ -410,7 +486,8 @@ const THREE = HR.THREE;
           const x = rc + side * off;
           const key = this.sceneryKey(i, side, level);
           const sc = key === 'shop' ? 0.62 : (key === 'palm' ? 0.85 : (key === 'tree' ? 0.8 : 1));
-          this.get(key, x * S3, 0, -y * S3, (i * 1.7 + side) % 6.28, sc);
+          const ey = (world.roadElevation ? world.roadElevation(y) : 0) * S3;
+          this.get(key, x * S3, ey, -y * S3, (i * 1.7 + side) % 6.28, sc);
         }
       }
     }
@@ -430,12 +507,13 @@ const THREE = HR.THREE;
       for (const f of world.features) {
         if (f.y < truck.y - 300 || f.y > truck.y + 1500) continue;
         const rc = world.roadCenter(f.y);
+        const ey = (world.roadElevation ? world.roadElevation(f.y + f.len * 0.5) : 0) * S3;
         if (f.type === 'hideout') {
-          this.get('hideout', (rc + f.side * (half + 110)) * S3, 0, -(f.y + f.len * 0.5) * S3, f.side > 0 ? -Math.PI / 2 : Math.PI / 2);
+          this.get('hideout', (rc + f.side * (half + 110)) * S3, ey, -(f.y + f.len * 0.5) * S3, f.side > 0 ? -Math.PI / 2 : Math.PI / 2);
         }
         // side road / tunnel darkening represented via world road material + markers
         if (f.type === 'tunnel') {
-          const t = this.get('tunnel', rc * S3, 0, -(f.y + f.len * 0.5) * S3, 0);
+          const t = this.get('tunnel', rc * S3, ey, -(f.y + f.len * 0.5) * S3, 0);
           t.scale.set((half + 55) / 165, 1, 1);
         }
       }
@@ -446,19 +524,20 @@ const THREE = HR.THREE;
       for (const s of world.skids) {
         if (s.y1 < truck.y - 200 || s.y1 > truck.y + 700 || n > 50) continue;
         const mx = (s.x1 + s.x2) * 0.5, my = (s.y1 + s.y2) * 0.5;
-        this.get('skid', mx * S3, 0.025, -my * S3, 0, 1);
+        const ey = (world.roadElevation ? world.roadElevation(my) : 0) * S3;
+        this.get('skid', mx * S3, ey + 0.025, -my * S3, 0, 1);
         n++;
       }
     }
-    updateRain(dt, intensity, tx, tz) {
+    updateRain(dt, intensity, tx, ty, tz) {
       const p = this.rainPos;
       const sp = 22 + intensity * 18;
       for (let i = 0; i < p.length; i += 3) {
         p[i + 1] -= sp * dt;
         p[i] -= 4 * dt;
-        if (p[i + 1] < 0) {
+        if (p[i + 1] < ty) {
           p[i] = tx + (Math.random() - 0.5) * 70;
-          p[i + 1] = 22 + Math.random() * 6;
+          p[i + 1] = ty + 22 + Math.random() * 6;
           p[i + 2] = tz + (Math.random() - 0.5) * 90;
         }
       }
@@ -469,30 +548,32 @@ const THREE = HR.THREE;
     updateCamera(state, dt) {
       const { truck, world, cam } = state;
       const tx = truck.x * S3, tz = -truck.y * S3;
+      const ty = (world.roadElevation ? world.roadElevation(truck.y) : 0) * S3;
+      const lookTy = (world.roadElevation ? world.roadElevation(truck.y + 34 / S3) : 0) * S3;
       const rc = world.roadCenter(truck.y) * S3;
       const speedRatio = clamp(truck.speed / HR.CFG.MAX_SPEED, 0, 1);
       let px, py, pz, lx, ly, lz, fov;
       if (cam.mode === 0) {
         // Top-down (slightly angled 2.5D)
-        px = lerp(tx, rc, 0.35); py = 30; pz = tz + 14;
-        lx = px; ly = 0; lz = tz - 40;
+        px = lerp(tx, rc, 0.35); py = ty + 30; pz = tz + 14;
+        lx = px; ly = ty; lz = tz - 40;
         fov = 52;
       } else if (cam.mode === 2) {
         // Cabin view (driver seat)
         px = tx - 0.75 + Math.sin(truck.heading) * 0.9;
-        py = 2.65; pz = tz - 1.05;
+        py = ty + 2.65; pz = tz - 1.05;
         lx = px + Math.sin(truck.heading) * 24;
-        ly = 2.2; lz = pz - Math.cos(truck.heading) * 24;
+        ly = lookTy + 2.2; lz = pz - Math.cos(truck.heading) * 24;
         fov = 66 + speedRatio * 8;
       } else {
         // Dynamic 3D chase / cinematic
         const cine = cam.mode === 3;
         const blend = cine ? 0.55 : 0.35;
         px = lerp(tx, rc, blend) - Math.sin(truck.heading) * 1.4;
-        py = cine ? 3.2 : 3.55;
+        py = ty + (cine ? 3.2 : 3.55);
         pz = tz + (cine ? 11.8 : 13.8);
         lx = lerp(tx, rc, 0.25) + Math.sin(truck.heading) * 3.5;
-        ly = cine ? 2.2 : 2.1;
+        ly = lookTy + (cine ? 2.2 : 2.1);
         lz = tz - 34;
         fov = (cine ? 44 : 58) + speedRatio * 10;
       }
