@@ -226,7 +226,7 @@
       this.items = [];
       this.level = level;
       for (let i = 0; i < level.traffic; i++) {
-        this.spawn(world, 120 + i * 165 + this.rng() * 120, true);
+        this.spawn(world, 220 + i * 280 + this.rng() * 180, true);
       }
     }
     spawn(world, y, initial) {
@@ -246,7 +246,7 @@
     }
     update(dt, world, truck, input, level) {
       const ahead = 2500;
-      while (this.items.length < level.traffic + 8) this.spawn(world, Math.max(truck.y + 650, world ? truck.y + ahead * 0.8 : 1200));
+      while (this.items.length < level.traffic) this.spawn(world, Math.max(truck.y + 750, world ? truck.y + ahead * 0.85 : 1200));
       for (let i = this.items.length - 1; i >= 0; i--) {
         const v = this.items[i];
         if (v.y < truck.y - 520 || v.y > truck.y + ahead + 500) { this.items.splice(i, 1); continue; }

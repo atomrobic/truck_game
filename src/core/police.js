@@ -27,8 +27,8 @@
       this.heli = null;
       this.busted = 0;
       this.sirenFlash = 0;
-      this.nextBarricade = 2;
-      this.nextSpike = 4;
+      this.nextBarricade = 8;
+      this.nextSpike = 9;
       this.barricadeCount = 0;
       this.spikeCount = 0;
       this.policeDist = 9999;
@@ -59,15 +59,12 @@
     }
 
     spawnBarricade(world, truck, level, withRoadblock) {
-      const y = truck.y + U.rand(950, 1350);
+      const y = truck.y + U.rand(1050, 1450);
       const rc = world.roadCenter(y);
       const lanes = level.lanes;
-      const gapLane = Math.floor(Math.random() * lanes);
-      for (let l = 0; l < lanes; l++) {
-        if (l === gapLane) continue;
-        const x = rc + world.laneX(l);
-        this.barricades.push({ x, y, lane: l, hit: false });
-      }
+      const blockLane = Math.floor(Math.random() * lanes);
+      const gapLane = (blockLane + 1) % lanes;
+      this.barricades.push({ x: rc + world.laneX(blockLane), y, lane: blockLane, hit: false });
       if (withRoadblock) {
         const j = this.jeeps[2] || this.jeeps[this.jeeps.length - 1];
         if (j) { j.active = false; j.role = 'block'; j.forceY = y + 55; j.forceX = rc + world.laneX(gapLane); }
@@ -100,9 +97,9 @@
       if (this.wanted >= 3) {
         this.nextBarricade -= dt;
         if (this.nextBarricade <= 0) {
-          this.spawnBarricade(world, truck, level, this.wanted >= 4 && Math.random() < 0.5);
-          this.barricadeCount += level.lanes - 1;
-          this.nextBarricade = U.rand(9, 14) - this.wanted * 0.7;
+          this.spawnBarricade(world, truck, level, this.wanted >= 5 && Math.random() < 0.35);
+          this.barricadeCount += 1;
+          this.nextBarricade = U.rand(18, 26) - this.wanted * 0.8;
         }
       }
       if (this.wanted >= 4) {
@@ -110,7 +107,7 @@
         if (this.nextSpike <= 0) {
           this.spawnSpikes(world, truck, level);
           this.spikeCount += 1;
-          this.nextSpike = U.rand(10, 15) - this.wanted * 0.6;
+          this.nextSpike = U.rand(16, 22) - this.wanted * 0.6;
         }
       }
       if (this.wanted >= 5 && !this.heli) {
