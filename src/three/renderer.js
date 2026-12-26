@@ -165,7 +165,13 @@ const THREE = HR.THREE;
       this.lightning = 0;
       this.assetsReady = false;
 
-      loadAssets(this.builders).then(() => { this.assetsReady = true; });
+      loadAssets(this.builders).then(() => {
+        this.assetsReady = true;
+        for (const k in this.pools) {
+          for (const o of this.pools[k]) this.scene.remove(o);
+        }
+        this.pools = {};
+      });
     }
 
     makeRibbon(n, material, yOff) {
@@ -566,14 +572,14 @@ const THREE = HR.THREE;
         ly = lookTy + 2.2; lz = pz - Math.cos(truck.heading) * 24;
         fov = 66 + speedRatio * 8;
       } else {
-        // Dynamic 3D chase / cinematic
+        // Dynamic 3D chase / cinematic (angled slightly higher so Scania cab & road ahead are visible)
         const cine = cam.mode === 3;
         const blend = cine ? 0.55 : 0.35;
-        px = lerp(tx, rc, blend) - Math.sin(truck.heading) * 1.4;
-        py = ty + (cine ? 3.2 : 3.55);
-        pz = tz + (cine ? 11.8 : 13.8);
+        px = lerp(tx, rc, blend) - Math.sin(truck.heading) * 1.4 + (cine ? 1.8 : 1.3);
+        py = ty + (cine ? 3.8 : 4.5);
+        pz = tz + (cine ? 12.2 : 14.4);
         lx = lerp(tx, rc, 0.25) + Math.sin(truck.heading) * 3.5;
-        ly = lookTy + (cine ? 2.2 : 2.1);
+        ly = lookTy + (cine ? 2.0 : 1.85);
         lz = tz - 34;
         fov = (cine ? 44 : 58) + speedRatio * 10;
       }
