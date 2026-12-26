@@ -1,0 +1,132 @@
+/* Highway Runner: Lorry Chase — touch wheel, pedals, switches & keyboard */
+(function (HR) {
+  'use strict';
+
+  const state = {
+    steer: 0, accel: 0, brake: 0, handbrake: false,
+    horn: false, indicator: 0, headlights: false, wipers: false
+  };
+  const keys = {};
+  let wheelEl, wheelAngle = 0, dragPointer = null, lastDragX = 0;
+  const pressedPointers = {};
+  const cb = { camera: null, pause: null, hornDown: null };
+
+  function $(id) { return document.getElementById(id); }
+
+  function setWheelVisual(angle) {
+    wheelAngle = angle;
+    if (wheelEl) wheelEl.style.transform = 'rotate(' + angle.toFixed(1) + 'deg)';
+  }
+
+  function bindHold(el, onDown, onUp) {
+    if (!el) return;
+    const down = e => {
+      e.preventDefault(); HR.audio.unlock();
+      el.classList.add('pressed'); el.dataset.active = '1';
+      onDown();
+    };
+    const up = e => {
+      e.preventDefault();
+      el.classList.remove('pressed'); delete el.dataset.active;
+      onUp();
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerleave', up);
+  }
+
+  function init() {
+    wheelEl = $('steering-wheel');
+    if (wheelEl) {
+      wheelEl.addEventListener('pointerdown', e => {
+        e.preventDefault(); HR.audio.unlock();
+        dragPointer = e.pointerId;
+        lastDragX = e.clientX;
+        wheelEl.setPointerCapture && wheelEl.setPointerCapture(e.pointerId);
+      });
+      wheelEl.addEventListener('pointermove', e => {
+        if (e.pointerId !== dragPointer) return;
+        e.preventDefault();
+        const dx = e.clientX - lastDragX;
+        lastDragX = e.clientX;
+        state.steer = HR.util.clamp(state.steer + dx / 95, -1, 1);
+        setWheelVisual(state.steer * 140);
+      });
+      const release = e => { if (e.pointerId === dragPointer) dragPointer = null; };
+      wheelEl.addEventListener('pointerup', release);
+      wheelEl.addEventListener('pointercancel', release);
+    }
+
+    bindHold($('pedal-accel'), () => state.accel = 1, () => state.accel = 0);
+    bindHold($('pedal-brake'), () => state.brake = 1, () => state.brake = 0);
+    bindHold($('btn-horn'), () => { state.horn = true; HR.audio.unlock(); HR.audio.horn(); cb.hornDown && cb.hornDown(); },
+      () => state.horn = false);
+    bindHold($('pedal-handbrake'), () => { state.handbrake = true; $('pedal-handbrake').classList.add('active'); },
+      () => { state.handbrake = false; $('pedal-handbrake').classList.remove('active'); });
+
+    const indL = $('btn-ind-left'), indR = $('btn-ind-right');
+    indL && indL.addEventListener('pointerdown', e => { e.preventDefault(); toggleIndicator(-1); });
+    indR && indR.addEventListener('pointerdown', e => { e.preventDefault(); toggleIndicator(1); });
+    const lights = $('btn-lights');
+    lights && lights.addEventListener('pointerdown', e => { e.preventDefault(); state.headlights = !state.headlights; lights.classList.toggle('active', state.headlights); });
+    const wipers = $('btn-wipers');
+    wipers && wipers.addEventListener('pointerdown', e => { e.preventDefault(); state.wipers = !state.wipers; wipers.classList.toggle('active', state.wipers); });
+    const cam = $('btn-camera');
+    cam && cam.addEventListener('pointerdown', e => { e.preventDefault(); cb.camera && cb.camera(); });
+    const pause = $('btn-pause');
+    pause && pause.addEventListener('pointerdown', e => { e.preventDefault(); cb.pause && cb.pause(); });
+
+    window.addEventListener('keydown', e => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      HR.audio.unlock();
+      if (k === 'h' && !e.repeat) { HR.audio.horn(); cb.hornDown && cb.hornDown(); }
+      if (k === 'q' && !e.repeat) toggleIndicator(-1);
+      if (k === 'e' && !e.repeat) toggleIndicator(1);
+      if (k === 'l' && !e.repeat && lights) { state.headlights = !state.headlights; lights.classList.toggle('active', state.headlights); }
+      if (k === 'p' && !e.repeat && wipers) { state.wipers = !state.wipers; wipers.classList.toggle('active', state.wipers); }
+      if (k === 'c' && !e.repeat) cb.camera && cb.camera();
+      if (k === 'escape' && !e.repeat) cb.pause && cb.pause();
+    });
+    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+    window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; state.accel = 0; state.brake = 0; state.horn = false; });
+  }
+
+  function toggleIndicator(dir) {
+    state.indicator = state.indicator === dir ? 0 : dir;
+    const l = $('btn-ind-left'), r = $('btn-ind-right');
+    l && l.classList.toggle('active', state.indicator === -1);
+    r && r.classList.toggle('active', state.indicator === 1);
+    HR.audio.click(1250, 0.03, 0.05);
+  }
+
+  function update(dt) {
+    // Keyboard steers smoothly; drag input holds its own wheel angle
+    let kSteer = 0;
+    if (keys['arrowleft'] || keys['a']) kSteer -= 1;
+    if (keys['arrowright'] || keys['d']) kSteer += 1;
+    if (kSteer !== 0) {
+      state.steer = HR.util.clamp(state.steer + kSteer * dt * 2.2, -1, 1);
+      setWheelVisual(state.steer * 140);
+    } else if (dragPointer === null) {
+      state.steer = HR.util.damp(state.steer, 0, 3.4, dt);
+      setWheelVisual(state.steer * 140);
+    }
+    state.accel = Math.max(state.accel, (keys['arrowup'] || keys['w']) ? 1 : 0);
+    state.brake = Math.max(state.brake, (keys['arrowdown'] || keys['s']) ? 1 : 0);
+    state.handbrake = state.handbrake || !!keys[' '];
+  }
+
+  function reset() {
+    state.steer = 0; state.accel = 0; state.brake = 0; state.handbrake = false;
+    state.indicator = 0; state.horn = false;
+    setWheelVisual(0);
+    for (const id of ['btn-ind-left', 'btn-ind-right', 'pedal-handbrake']) {
+      const el = $(id); el && el.classList.remove('active');
+    }
+  }
+
+  HR.input = { state, init, update, reset, cb, setWheelVisual };
+})(window.HR);

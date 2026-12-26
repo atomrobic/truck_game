@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0c1018">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Highway Runner: Lorry Chase</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23101822'/><rect x='4' y='9' width='16' height='14' fill='%23e08a1e'/><rect x='21' y='11' width='7' height='12' fill='%23f2b45e'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="game-root"></div>
+
+  <!-- DOM HUD overlay -->
+  <div id="hud" class="hud hidden">
+    <!-- Top bar -->
+    <div class="hud-top">
+      <div class="minimap-wrap">
+        <canvas id="minimap" width="132" height="168"></canvas>
+        <div class="minimap-label">ROAD RADAR</div>
+      </div>
+
+      <div class="mission-bar">
+        <div class="mission-row">
+          <span id="level-name" class="level-name">THIRUVANANTHAPURAM OUTSKIRTS</span>
+          <span id="timer" class="timer">00:00</span>
+        </div>
+        <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+        <div class="mission-row small">
+          <span id="distance-left">900 m to checkpoint</span>
+          <span id="wanted-stars" class="stars">★</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-camera" class="hud-btn" title="Camera mode (C)">CAM<br><span id="cam-name">TOP</span></button>
+        <button id="btn-pause" class="hud-btn" title="Pause (Esc)">II</button>
+      </div>
+    </div>
+
+    <!-- Busted / alert banner -->
+    <div id="busted-wrap" class="busted-wrap hidden">
+      <div class="busted-label">BUSTED RISK</div>
+      <div class="busted-track"><div id="busted-fill" class="busted-fill"></div></div>
+    </div>
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Left utility cluster -->
+    <div class="utility-left">
+      <button id="btn-ind-left" class="util-btn" title="Left indicator (Q)">◀</button>
+      <button id="btn-ind-right" class="util-btn" title="Right indicator (E)">▶</button>
+      <button id="btn-horn" class="util-btn horn" title="Horn (H)">HORN</button>
+      <button id="btn-lights" class="util-btn" title="Headlights (L)">LIGHTS</button>
+      <button id="btn-wipers" class="util-btn" title="Wipers (P)">WIPERS</button>
+    </div>
+
+    <!-- Bottom centre dashboard -->
+    <div class="dashboard">
+      <canvas id="speedo" width="210" height="118"></canvas>
+      <div class="dash-readouts">
+        <div class="readout"><span>FUEL</span><div class="bar"><i id="fuel-bar"></i></div></div>
+        <div class="readout"><span>ENGINE</span><div class="bar"><i id="engine-bar"></i></div></div>
+        <div class="readout"><span>TYRES</span><div class="bar"><i id="tyres-bar"></i></div></div>
+        <div class="readout"><span>BRAKES</span><div class="bar"><i id="brakes-bar"></i></div></div>
+        <div class="readout"><span>CARGO</span><div class="bar"><i id="cargo-bar"></i></div></div>
+      </div>
+      <div id="gear-label" class="gear-label">N</div>
+    </div>
+
+    <!-- Steering wheel (bottom left) -->
+    <div class="steer-zone">
+      <div id="steering-wheel" class="steering-wheel">
+        <div class="wheel-ring">
+          <div class="wheel-spoke spoke-top"></div>
+          <div class="wheel-spoke spoke-left"></div>
+          <div class="wheel-spoke spoke-right"></div>
+          <div class="wheel-hub">HR</div>
+        </div>
+      </div>
+      <div class="steer-hint">STEER</div>
+    </div>
+
+    <!-- Pedals (bottom right) -->
+    <div class="pedal-zone">
+      <button id="pedal-handbrake" class="handbrake-btn" title="Handbrake (Space)">HAND<br>BRAKE</button>
+      <div class="pedals">
+        <button id="pedal-brake" class="pedal pedal-brake" title="Brake (Down / S)">
+          <span>BRAKE</span>
+        </button>
+        <button id="pedal-accel" class="pedal pedal-accel" title="Accelerator (Up / W)">
+          <span>GAS</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screens -->
+  <div id="screen-title" class="screen">
+    <div class="title-art">
+      <div class="title-kicker">A KERALA HIGHWAY CHASE</div>
+      <h1>HIGHWAY RUNNER</h1>
+      <h2>LORRY CHASE</h2>
+      <p class="title-tag">Framed for smuggling. Outrun the law. Deliver the proof to the port.</p>
+      <div class="title-buttons">
+        <button id="btn-start" class="primary-btn">START ENGINE</button>
+        <button id="btn-garage-title" class="ghost-btn hidden">GARAGE</button>
+        <button id="btn-levels-title" class="ghost-btn">LEVELS</button>
+      </div>
+      <div class="title-hint">Landscape mode &bull; Touch pedals &amp; wheel &bull; Keyboard: WASD / Arrows</div>
+    </div>
+    <div class="title-scene" id="title-scene"></div>
+  </div>
+
+  <div id="screen-brief" class="screen hidden">
+    <div class="panel">
+      <div class="panel-kicker">DISPATCH / LEVEL <span id="brief-num">1</span></div>
+      <h3 id="brief-title">Town Run</h3>
+      <p id="brief-text"></p>
+      <div class="brief-stats" id="brief-stats"></div>
+      <button id="btn-go" class="primary-btn">ROLL OUT</button>
+    </div>
+  </div>
+
+  <div id="screen-news" class="screen hidden">
+    <div class="tv-frame">
+      <div class="tv-header">
+        <span class="live-badge">● LIVE</span>
+        <span>KERALA NEWS 24 / SPECIAL REPORT</span>
+        <span id="news-time">21:40 IST</span>
+      </div>
+      <div class="tv-body">
+        <div class="anchor-box"><div class="anchor-silhouette"></div><div class="anchor-name">NEWS DESK</div></div>
+        <div class="tv-copy">
+          <div class="breaking">BREAKING NEWS</div>
+          <h3 id="news-headline"></h3>
+          <p id="news-story"></p>
+        </div>
+      </div>
+      <div class="ticker"><span id="news-ticker"></span></div>
+      <button id="btn-news-next" class="primary-btn small">CONTINUE ▶</button>
+    </div>
+  </div>
+
+  <div id="screen-pause" class="screen hidden">
+    <div class="panel">
+      <div class="panel-kicker">PAUSED</div>
+      <h3>Roadside Stop</h3>
+      <div class="pause-buttons">
+        <button id="btn-resume" class="primary-btn">RESUME</button>
+        <button id="btn-restart" class="ghost-btn">RESTART LEVEL</button>
+        <button id="btn-mute" class="ghost-btn">SOUND: ON</button>
+        <button id="btn-quit" class="ghost-btn">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-result" class="screen hidden">
+    <div class="panel">
+      <div class="panel-kicker" id="result-kicker">LEVEL COMPLETE</div>
+      <h3 id="result-title">CHECKPOINT REACHED</h3>
+      <div id="result-stars" class="result-stars"></div>
+      <div id="result-details" class="result-details"></div>
+      <div class="pause-buttons">
+        <button id="btn-next-level" class="primary-btn">NEXT LEVEL</button>
+        <button id="btn-result-garage" class="ghost-btn">GARAGE</button>
+        <button id="btn-result-levels" class="ghost-btn">LEVELS</button>
+        <button id="btn-result-retry" class="ghost-btn">RETRY</button>
+        <button id="btn-result-menu" class="ghost-btn">MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-garage" class="screen hidden">
+    <div class="garage-panel">
+      <div class="garage-head">
+        <div><div class="panel-kicker">WORKSHOP</div><h3>GARAGE &amp; MAINTENANCE</h3></div>
+        <div class="coin-pill">₹ <span id="garage-coins">0</span></div>
+      </div>
+      <div id="garage-truck-art" class="garage-truck-art"></div>
+      <div id="garage-items" class="garage-items"></div>
+      <div class="garage-foot">
+        <button id="btn-garage-back" class="primary-btn">BACK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-levels" class="screen hidden">
+    <div class="levels-panel">
+      <div class="garage-head"><div><div class="panel-kicker">ROUTE MAP</div><h3>SELECT LEVEL</h3></div><div class="coin-pill">₹ <span id="levels-coins">0</span></div></div>
+      <div id="levels-grid" class="levels-grid"></div>
+      <div class="garage-foot"><button id="btn-levels-back" class="primary-btn">BACK</button></div>
+    </div>
+  </div>
+
+  <div id="rotate-hint" class="rotate-hint">↻ Turn your device to landscape for the full chase</div>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
